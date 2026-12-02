@@ -1,4 +1,7 @@
 """Baseline GPS-to-store matching using chunked vectorized geodesic distances."""
+import math
+import numbers
+
 import pandas as pd
 from pyproj import Geod
 
@@ -34,10 +37,14 @@ def spatial_join_chunks(gps, stores, radius_m=500, chunk_size=1000):
     missing = sorted(set(GPS_REQUIRED) - set(gps.columns))
     if missing:
         raise ValueError(f"GPS input missing required columns: {missing}")
-    if radius_m <= 0:
-        raise ValueError("radius_m must be positive")
-    if chunk_size < 1:
-        raise ValueError("chunk_size must be at least 1")
+    try:
+        radius_m = float(radius_m)
+    except (TypeError, ValueError):
+        raise ValueError("radius_m must be a finite positive number") from None
+    if not math.isfinite(radius_m) or radius_m <= 0:
+        raise ValueError("radius_m must be a finite positive number")
+    if isinstance(chunk_size, bool) or not isinstance(chunk_size, numbers.Integral) or chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
     store_records = _prepare_stores(stores)
     store_ids = [x[0] for x in store_records]
     store_lats = [x[1] for x in store_records]
