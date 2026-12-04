@@ -55,3 +55,28 @@ models:
         description: "Count of distinct visitors detected within store catchment"
         tests:
           - not_null
+
+  - name: fct_store_cannibalization
+    description: "Pairwise cross-store visitor overlap and cannibalization rates between retail locations"
+    columns:
+      - name: cannibalization_pair_id
+        description: "Unique MD5 hash identifier for each source-target store pair"
+        tests:
+          - unique
+          - not_null
+      - name: source_store_id
+        description: "Originating store identifier"
+        tests:
+          - not_null
+      - name: target_store_id
+        description: "Overlapping target store identifier"
+        tests:
+          - not_null
+      - name: shared_unique_devices
+        description: "Count of distinct devices visiting both source and target stores"
+        tests:
+          - not_null
+      - name: cannibalization_rate_pct
+        description: "Percentage of source store unique visitors also visiting target store"
+        tests:
+          - not_null
