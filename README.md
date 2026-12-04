@@ -18,3 +18,10 @@
 - [x] Day 3: Add time-of-day segmentation (`Morning`, `Afternoon`, `Evening`, `Night`) and store traffic metrics (`unique_visitors`, `total_pings`, `avg_distance_meters`).
 - [x] Day 4: Execute `dbt build` and verify all 15 schema and data quality tests (`PASS=15, WARN=0, ERROR=0`).
 - [x] Day 5: Export footfall mart (`viz/fct_store_footfall.csv` — 803 rows), generate Kepler.gl heatmap & temporal views (`viz/kepler_footfall_heatmap.png`, `viz/kepler_time_view.png`, `viz/kepler_footfall_config.json`), and document insights (`viz/review_notes.md`).
+
+### Week 3 Progress
+- [x] Day 1: Build intermediate device-store sessionization model (`int_device_store_visits.sql`) aggregating raw spatial pings into discrete hourly visits (`20,581` visits across `9,837` unique devices).
+- [x] Day 2: Implement store cannibalization mart (`fct_store_cannibalization.sql`) with pairwise visitor overlap, directional shift rates, and Haversine distances (`20` store pairs), verify schema tests (`PASS=7, WARN=0, ERROR=0`), and export snapshot (`viz/fct_store_cannibalization.csv`).
+- [ ] Day 3: Set up React + Kepler.gl geospatial frontend application for interactive cannibalization visualization.
+- [ ] Day 4: Integrate store cannibalization layers, tooltips, and filter controls in Kepler.gl.
+- [ ] Day 5: Finalize Week 3 visualization configuration, export map assets, and document Week 3 insights.
