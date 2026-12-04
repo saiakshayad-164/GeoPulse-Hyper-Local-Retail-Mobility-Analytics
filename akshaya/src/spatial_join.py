@@ -1,6 +1,8 @@
 """Baseline GPS-to-store matching using chunked vectorized geodesic distances."""
 import math
 import numbers
+import os
+import tempfile
 
 import pandas as pd
 from pyproj import Geod
@@ -101,10 +103,26 @@ def write_spatial_join_csv(result, output_path):
 
 
 def write_spatial_join_chunks_csv(gps, stores, output_path, radius_m=500, chunk_size=1000):
-    """Stream join chunks into a CSV file to avoid holding the full output in memory."""
+    """Stream chunks to a temporary CSV and replace the destination only on success.
+
+    This prevents a failure in a later chunk from leaving a partial export at
+    the requested output path.
+    """
+    destination = os.fspath(output_path)
+    directory = os.path.dirname(os.path.abspath(destination))
+    file_descriptor, temporary_path = tempfile.mkstemp(
+        prefix=".spatial_join_", suffix=".tmp", dir=directory
+    )
+    os.close(file_descriptor)
     first = True
-    for chunk in spatial_join_chunks(gps, stores, radius_m=radius_m, chunk_size=chunk_size):
-        chunk.to_csv(output_path, mode="w" if first else "a", header=first, index=False)
-        first = False
-    if first:
-        pd.DataFrame(columns=OUTPUT_COLUMNS).to_csv(output_path, index=False)
+    try:
+        for chunk in spatial_join_chunks(gps, stores, radius_m=radius_m, chunk_size=chunk_size):
+            chunk.to_csv(temporary_path, mode="w" if first else "a", header=first, index=False)
+            first = False
+        if first:
+            pd.DataFrame(columns=OUTPUT_COLUMNS).to_csv(temporary_path, index=False)
+        os.replace(temporary_path, destination)
+    except Exception:
+        if os.path.exists(temporary_path):
+            os.remove(temporary_path)
+        raise
