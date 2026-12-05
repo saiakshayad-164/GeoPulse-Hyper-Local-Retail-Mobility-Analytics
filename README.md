@@ -22,6 +22,6 @@
 ### Week 3 Progress
 - [x] Day 1: Build intermediate device-store sessionization model (`int_device_store_visits.sql`) aggregating raw spatial pings into discrete hourly visits (`20,581` visits across `9,837` unique devices).
 - [x] Day 2: Implement store cannibalization mart (`fct_store_cannibalization.sql`) with pairwise visitor overlap, directional shift rates, and Haversine distances (`20` store pairs), verify schema tests (`PASS=7, WARN=0, ERROR=0`), and export snapshot (`viz/fct_store_cannibalization.csv`).
-- [ ] Day 3: Set up React + Kepler.gl geospatial frontend application for interactive cannibalization visualization.
+[x] Day 3: Set up React + Kepler.gl geospatial frontend application (`geopulse-ui`) with base map container.
 - [ ] Day 4: Integrate store cannibalization layers, tooltips, and filter controls in Kepler.gl.
 - [ ] Day 5: Finalize Week 3 visualization configuration, export map assets, and document Week 3 insights.
