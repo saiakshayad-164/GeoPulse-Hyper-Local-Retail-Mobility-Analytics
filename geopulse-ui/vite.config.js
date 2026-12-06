@@ -16,6 +16,7 @@ export default defineConfig({
       react: path.resolve(rootDir, 'node_modules/react'),
       'react-dom': path.resolve(rootDir, 'node_modules/react-dom'),
       'styled-components': path.resolve(rootDir, 'node_modules/styled-components'),
+      assert: path.resolve(rootDir, 'src/assertShim.js'),
     },
   },
 })
