@@ -100,5 +100,30 @@ class TestAtomicChunkedCsvExport(unittest.TestCase):
             )
 
 
+    def test_replace_failure_preserves_destination_and_cleans_temp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = os.path.join(directory, "spatial_join_output.csv")
+            original_content = "previous complete export\n"
+            with open(destination, "w", encoding="utf-8") as existing:
+                existing.write(original_content)
+
+            with patch(
+                "akshaya.src.spatial_join.os.replace",
+                side_effect=OSError("simulated replace failure"),
+            ):
+                with self.assertRaisesRegex(OSError, "replace failure"):
+                    write_spatial_join_chunks_csv(
+                        self.gps, self.stores, destination, chunk_size=1
+                    )
+
+            with open(destination, encoding="utf-8") as existing:
+                self.assertEqual(existing.read(), original_content)
+            self.assertEqual(
+                [name for name in os.listdir(directory) if name.startswith(".spatial_join_")],
+                [],
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
