@@ -15,3 +15,20 @@
 - `viz/kepler_footfall_heatmap.png`
 - `viz/kepler_time_view.png`
 - `viz/kepler_footfall_config.json`
+# Week 3 Visualization & UI Review Notes — GeoPulse Hyper
+
+## 1. Architecture & Framework Pivot
+- **Initial Evaluation:** Tested `@kepler.gl/components` (`3.3.0-alpha.34`) and legacy `kepler.gl@2.5.5` with React 18, `styled-components`, and Vite 8.
+- **Findings:** Pre-release alpha state dispatch and legacy CommonJS/global dependencies caused blank screens and bundle errors under Vite 8.
+- **Resolution:** Built a deterministic React + Vite dashboard (`geopulse-ui`) using native `FileReader` and `papaparse` with manual CSV file pickers (`+ Upload Footfall CSV` and `+ Upload Cannibalization CSV`).
+
+## 2. Dataset & KPI Validation
+- **`fct_store_footfall.csv` (803 rows):**
+  - Validated `store_id`, `store_name`, `store_lat`, `store_lon`, `hour`, `unique_visitors`, `total_pings`, and `avg_distance_meters`.
+  - Confirmed store-level filtering, KPI aggregation cards, and interactive SVG spatial scatter plotting.
+- **`fct_store_cannibalization.csv` (20 rows):**
+  - Validated manual CSV upload, KPI summary panel (`Loaded Rows`, `Schema Columns`, `Assigned Roles / Titles`, and auto-detected overlap metrics), and graceful fallback when coordinate columns are absent.
+
+## 3. End-to-End Verification
+- Confirmed `npm run build` completes cleanly (`dist/` built in ~458ms with zero errors).
+- Verified both upload flows, tab switching, and preview tables work without runtime exceptions.

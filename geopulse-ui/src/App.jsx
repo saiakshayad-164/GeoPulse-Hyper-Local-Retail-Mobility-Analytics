@@ -1,16 +1,28 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Papa from 'papaparse';
 
-function parseCsvFile(csvText) {
-  const parsed = Papa.parse(csvText.trim(), {
+function parseCsvText(csvText) {
+  const cleaned = csvText.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) {
+    throw new Error('Selected CSV file is empty.');
+  }
+
+  const parsed = Papa.parse(cleaned, {
     header: true,
     dynamicTyping: true,
     skipEmptyLines: true,
   });
-  return {
-    fields: parsed?.meta?.fields || [],
-    rows: parsed?.data || [],
-  };
+
+  const fields = (parsed?.meta?.fields || []).filter((f) => f && f.trim() !== '');
+  const rows = (parsed?.data || []).filter((row) =>
+    Object.values(row).some((v) => v !== null && v !== undefined && String(v).trim() !== '')
+  );
+
+  if (fields.length === 0 || rows.length === 0) {
+    throw new Error('Could not find valid headers or data rows in the CSV file.');
+  }
+
+  return { fields, rows };
 }
 
 function findLatLon(rows, fields) {
@@ -44,56 +56,52 @@ function sumColumn(rows, fields, patterns) {
 }
 
 export default function App() {
-  const [footfall, setFootfall] = useState({ fields: [], rows: [] });
-  const [cannibalization, setCannibalization] = useState({ fields: [], rows: [] });
+  const [footfall, setFootfall] = useState({ fileName: '', fields: [], rows: [] });
+  const [cannibalization, setCannibalization] = useState({ fileName: '', fields: [], rows: [] });
   const [activeTab, setActiveTab] = useState('footfall');
   const [selectedStore, setSelectedStore] = useState('ALL');
   const [hoveredPt, setHoveredPt] = useState(null);
-  const [status, setStatus] = useState('Loading Snowflake snapshots...');
   const [errorMsg, setErrorMsg] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadSnapshots() {
+  const handleFileUpload = (event, targetDataset) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setErrorMsg('');
+    const reader = new FileReader();
+
+    reader.onload = (e) => {
       try {
-        setStatus('Fetching CSV datasets...');
-        const [r1, r2] = await Promise.all([
-          fetch('/data/fct_store_footfall.csv'),
-          fetch('/data/fct_store_cannibalization.csv'),
-        ]);
+        const text = String(e.target?.result || '');
+        const { fields, rows } = parseCsvText(text);
 
-        if (!r1.ok && !r2.ok) {
-          throw new Error('Could not fetch CSV files from /data/');
+        if (targetDataset === 'footfall') {
+          setFootfall({ fileName: file.name, fields, rows });
+          setActiveTab('footfall');
+        } else {
+          setCannibalization({ fileName: file.name, fields, rows });
+          setActiveTab('cannibalization');
         }
 
-        if (r1.ok) {
-          const d1 = parseCsvFile(await r1.text());
-          if (!cancelled) setFootfall(d1);
-        }
-
-        if (r2.ok) {
-          const d2 = parseCsvFile(await r2.text());
-          if (!cancelled) setCannibalization(d2);
-        }
-
-        if (!cancelled) {
-          setStatus('Loaded');
-        }
+        setSelectedStore('ALL');
+        setHoveredPt(null);
       } catch (err) {
-        if (!cancelled) {
-          setErrorMsg(err?.message || 'Failed to load CSV datasets');
-          setStatus('Error');
-        }
+        setErrorMsg(`${file.name}: ${err?.message || 'Failed to parse CSV file.'}`);
+      } finally {
+        event.target.value = '';
       }
-    }
-
-    loadSnapshots();
-    return () => {
-      cancelled = true;
     };
-  }, []);
+
+    reader.onerror = () => {
+      setErrorMsg(`Unable to read file "${file.name}". Please try again.`);
+      event.target.value = '';
+    };
+
+    reader.readAsText(file);
+  };
 
   const currentData = activeTab === 'footfall' ? footfall : cannibalization;
+  const hasData = currentData.rows.length > 0;
 
   const storeCol = useMemo(
     () =>
@@ -162,8 +170,29 @@ export default function App() {
       /^avg_distance_meters$/i,
       /distance/i,
     ]);
-    return { visitors, pings, dist };
+    const overlap = sumColumn(filteredRows, currentData.fields, [
+      /overlap/i,
+      /cannibal/i,
+      /share/i,
+    ]);
+    return { visitors, pings, dist, overlap };
   }, [filteredRows, currentData.fields]);
+
+  const cannibalizationSummary = useMemo(() => {
+    const rows = cannibalization.rows;
+    const fields = cannibalization.fields;
+    const titledCount = rows.filter((r) => String(r.TITLE || r.title || '').trim()).length;
+    const storePairs = new Set(
+      rows
+        .map((r) => r.store_id || r.primary_store_id || r.store_name)
+        .filter(Boolean)
+    ).size;
+    return {
+      columnCount: fields.length,
+      titledCount,
+      storePairs,
+    };
+  }, [cannibalization]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -199,11 +228,59 @@ export default function App() {
             GeoPulse Hyper — Store Mobility & Cannibalization
           </h1>
           <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
-            Status: <strong style={{ color: '#38bdf8' }}>{status}</strong>
+            {hasData ? (
+              <>
+                Loaded File: <strong style={{ color: '#38bdf8' }}>{currentData.fileName}</strong>
+              </>
+            ) : (
+              'Select CSV snapshot files to visualize footfall & cannibalization data'
+            )}
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <label
+            style={{
+              padding: '8px 12px',
+              borderRadius: '6px',
+              border: '1px solid #0284c7',
+              background: '#0c4a6e',
+              color: '#e0f2fe',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            + Upload Footfall CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => handleFileUpload(e, 'footfall')}
+              style={{ display: 'none' }}
+            />
+          </label>
+
+          <label
+            style={{
+              padding: '8px 12px',
+              borderRadius: '6px',
+              border: '1px solid #7c3aed',
+              background: '#3b0764',
+              color: '#f3e8ff',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            + Upload Cannibalization CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => handleFileUpload(e, 'cannibalization')}
+              style={{ display: 'none' }}
+            />
+          </label>
+
           {storeOptions.length > 0 && (
             <select
               value={selectedStore}
@@ -236,10 +313,12 @@ export default function App() {
               background: activeTab === 'footfall' ? '#0284c7' : '#0f172a',
               color: '#fff',
               fontWeight: 600,
+              fontSize: '12px',
             }}
           >
-            fct_store_footfall ({footfall.rows.length})
+            Footfall ({footfall.rows.length})
           </button>
+
           <button
             onClick={() => handleTabChange('cannibalization')}
             style={{
@@ -247,58 +326,16 @@ export default function App() {
               borderRadius: '6px',
               border: '1px solid #475569',
               cursor: 'pointer',
-              background: activeTab === 'cannibalization' ? '#0284c7' : '#0f172a',
+              background: activeTab === 'cannibalization' ? '#7c3aed' : '#0f172a',
               color: '#fff',
               fontWeight: 600,
+              fontSize: '12px',
             }}
           >
-            fct_store_cannibalization ({cannibalization.rows.length})
+            Cannibalization ({cannibalization.rows.length})
           </button>
         </div>
       </header>
-
-      <div
-        style={{
-          padding: '14px 24px 0',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '12px',
-        }}
-      >
-        <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-          <div style={{ fontSize: '11px', color: '#94a3b8' }}>SNAPSHOT ROWS</div>
-          <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px' }}>
-            {filteredRows.length.toLocaleString()}
-          </div>
-        </div>
-
-        {kpis.visitors && (
-          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-            <div style={{ fontSize: '11px', color: '#94a3b8' }}>TOTAL UNIQUE VISITORS</div>
-            <div style={{ fontSize: '20px', fontWeight: 700, color: '#38bdf8', marginTop: '4px' }}>
-              {Math.round(kpis.visitors.sum).toLocaleString()}
-            </div>
-          </div>
-        )}
-
-        {kpis.pings && (
-          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-            <div style={{ fontSize: '11px', color: '#94a3b8' }}>TOTAL PINGS</div>
-            <div style={{ fontSize: '20px', fontWeight: 700, color: '#34d399', marginTop: '4px' }}>
-              {Math.round(kpis.pings.sum).toLocaleString()}
-            </div>
-          </div>
-        )}
-
-        {kpis.dist && (
-          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-            <div style={{ fontSize: '11px', color: '#94a3b8' }}>AVG DISTANCE (M)</div>
-            <div style={{ fontSize: '20px', fontWeight: 700, color: '#fbbf24', marginTop: '4px' }}>
-              {kpis.dist.avg.toFixed(1)}
-            </div>
-          </div>
-        )}
-      </div>
 
       {errorMsg && (
         <div
@@ -309,170 +346,305 @@ export default function App() {
             border: '1px solid #ef4444',
             borderRadius: '8px',
             color: '#fecaca',
+            fontSize: '13px',
           }}
         >
           {errorMsg}
         </div>
       )}
 
-      <main
-        style={{
-          padding: '16px 24px 24px',
-          display: 'grid',
-          gridTemplateColumns: 'minmax(280px, 1fr) minmax(360px, 1.4fr)',
-          gap: '20px',
-          flex: 1,
-        }}
-      >
-        <section
+      {!hasData ? (
+        <div
           style={{
-            background: '#1e293b',
-            border: '1px solid #334155',
-            borderRadius: '10px',
-            padding: '16px',
+            flex: 1,
             display: 'flex',
-            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-            <span style={{ fontWeight: 600 }}>
-              Spatial Scatter Plot ({geoPoints.length} geo-located points)
-            </span>
-            {hoveredPt && (
-              <span style={{ fontSize: '11px', color: '#38bdf8' }}>
-                {hoveredPt.lat.toFixed(4)}, {hoveredPt.lon.toFixed(4)}
-              </span>
+          <div
+            style={{
+              maxWidth: '520px',
+              width: '100%',
+              background: '#1e293b',
+              border: '2px dashed #475569',
+              borderRadius: '14px',
+              padding: '36px 28px',
+              textAlign: 'center',
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: '20px' }}>
+              No {activeTab === 'footfall' ? 'Footfall' : 'Cannibalization'} CSV Loaded Yet
+            </h2>
+            <p style={{ margin: '0 0 22px', fontSize: '13px', color: '#94a3b8', lineHeight: 1.5 }}>
+              Select your Snowflake snapshot CSV file (
+              <code>
+                {activeTab === 'footfall'
+                  ? 'fct_store_footfall.csv'
+                  : 'fct_store_cannibalization.csv'}
+              </code>
+              ) from your computer to render KPIs, spatial points, and data preview.
+            </p>
+
+            <label
+              style={{
+                display: 'inline-block',
+                padding: '10px 20px',
+                borderRadius: '8px',
+                background: activeTab === 'footfall' ? '#0284c7' : '#7c3aed',
+                color: '#ffffff',
+                fontWeight: 600,
+                fontSize: '14px',
+                cursor: 'pointer',
+              }}
+            >
+              Choose {activeTab === 'footfall' ? 'fct_store_footfall.csv' : 'fct_store_cannibalization.csv'}
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => handleFileUpload(e, activeTab)}
+                style={{ display: 'none' }}
+              />
+            </label>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div
+            style={{
+              padding: '14px 24px 0',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: '12px',
+            }}
+          >
+            <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+              <div style={{ fontSize: '11px', color: '#94a3b8' }}>LOADED ROWS</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px' }}>
+                {filteredRows.length.toLocaleString()}
+              </div>
+            </div>
+
+            {kpis.visitors && (
+              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>TOTAL UNIQUE VISITORS</div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#38bdf8', marginTop: '4px' }}>
+                  {Math.round(kpis.visitors.sum).toLocaleString()}
+                </div>
+              </div>
+            )}
+
+            {kpis.pings && (
+              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>TOTAL PINGS</div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#34d399', marginTop: '4px' }}>
+                  {Math.round(kpis.pings.sum).toLocaleString()}
+                </div>
+              </div>
+            )}
+
+            {kpis.dist && (
+              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>AVG DISTANCE (M)</div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#fbbf24', marginTop: '4px' }}>
+                  {kpis.dist.avg.toFixed(1)}
+                </div>
+              </div>
+            )}
+
+            {kpis.overlap && (
+              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>AVG OVERLAP / CANNIBALIZATION</div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#f472b6', marginTop: '4px' }}>
+                  {kpis.overlap.avg.toFixed(2)}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'cannibalization' && (
+              <>
+                <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                  <div style={{ fontSize: '11px', color: '#94a3b8' }}>SCHEMA COLUMNS</div>
+                  <div style={{ fontSize: '20px', fontWeight: 700, color: '#38bdf8', marginTop: '4px' }}>
+                    {cannibalizationSummary.columnCount}
+                  </div>
+                </div>
+
+                <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                  <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    {cannibalizationSummary.storePairs > 0 ? 'TRACKED STORE PAIRS' : 'ASSIGNED ROLES / TITLES'}
+                  </div>
+                  <div style={{ fontSize: '20px', fontWeight: 700, color: '#a78bfa', marginTop: '4px' }}>
+                    {cannibalizationSummary.storePairs > 0
+                      ? cannibalizationSummary.storePairs
+                      : cannibalizationSummary.titledCount}
+                  </div>
+                </div>
+              </>
             )}
           </div>
 
-          {bounds ? (
-            <svg
-              viewBox="0 0 400 280"
+          <main
+            style={{
+              padding: '16px 24px 24px',
+              display: 'grid',
+              gridTemplateColumns: 'minmax(280px, 1fr) minmax(360px, 1.4fr)',
+              gap: '20px',
+              flex: 1,
+            }}
+          >
+            <section
               style={{
-                width: '100%',
-                height: '280px',
-                background: '#0b1120',
-                borderRadius: '8px',
-                border: '1px solid #1e293b',
-              }}
-            >
-              {geoPoints.map((pt) => {
-                const cx =
-                  24 +
-                  ((pt.lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) *
-                    352;
-                const cy =
-                  256 -
-                  ((pt.lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) *
-                    232;
-                return (
-                  <circle
-                    key={pt.idx}
-                    cx={cx}
-                    cy={cy}
-                    r="4"
-                    fill="#38bdf8"
-                    fillOpacity="0.7"
-                    style={{ cursor: 'pointer' }}
-                    onMouseEnter={() => setHoveredPt(pt)}
-                    onMouseLeave={() => setHoveredPt(null)}
-                  />
-                );
-              })}
-            </svg>
-          ) : (
-            <div
-              style={{
-                height: '280px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: '#0b1120',
-                borderRadius: '8px',
-                color: '#94a3b8',
-                fontSize: '13px',
-                textAlign: 'center',
+                background: '#1e293b',
+                border: '1px solid #334155',
+                borderRadius: '10px',
                 padding: '16px',
+                display: 'flex',
+                flexDirection: 'column',
               }}
             >
-              No latitude/longitude columns in this snapshot — preview table & columns are shown on the right.
-            </div>
-          )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                <span style={{ fontWeight: 600 }}>
+                  Spatial Scatter Plot ({geoPoints.length} geo-located points)
+                </span>
+                {hoveredPt && (
+                  <span style={{ fontSize: '11px', color: '#38bdf8' }}>
+                    {hoveredPt.lat.toFixed(4)}, {hoveredPt.lon.toFixed(4)}
+                  </span>
+                )}
+              </div>
 
-          <div style={{ marginTop: '14px', fontSize: '12px', color: '#cbd5e1' }}>
-            <strong>Columns ({currentData.fields.length}):</strong>{' '}
-            {currentData.fields.join(', ') || 'None'}
-          </div>
-        </section>
+              {bounds ? (
+                <svg
+                  viewBox="0 0 400 280"
+                  style={{
+                    width: '100%',
+                    height: '280px',
+                    background: '#0b1120',
+                    borderRadius: '8px',
+                    border: '1px solid #1e293b',
+                  }}
+                >
+                  {geoPoints.map((pt) => {
+                    const cx =
+                      24 +
+                      ((pt.lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) *
+                        352;
+                    const cy =
+                      256 -
+                      ((pt.lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) *
+                        232;
+                    return (
+                      <circle
+                        key={pt.idx}
+                        cx={cx}
+                        cy={cy}
+                        r="4"
+                        fill={activeTab === 'footfall' ? '#38bdf8' : '#a855f7'}
+                        fillOpacity="0.75"
+                        style={{ cursor: 'pointer' }}
+                        onMouseEnter={() => setHoveredPt(pt)}
+                        onMouseLeave={() => setHoveredPt(null)}
+                      />
+                    );
+                  })}
+                </svg>
+              ) : (
+                <div
+                  style={{
+                    height: '280px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: '#0b1120',
+                    borderRadius: '8px',
+                    color: '#94a3b8',
+                    fontSize: '13px',
+                    textAlign: 'center',
+                    padding: '16px',
+                  }}
+                >
+                  No latitude/longitude columns in this CSV — KPI summary & table preview are active.
+                </div>
+              )}
 
-        <section
-          style={{
-            background: '#1e293b',
-            border: '1px solid #334155',
-            borderRadius: '10px',
-            padding: '16px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <div style={{ fontWeight: 600, marginBottom: '10px' }}>
-            Data Preview (showing up to 50 of {filteredRows.length} rows)
-          </div>
+              <div style={{ marginTop: '14px', fontSize: '12px', color: '#cbd5e1' }}>
+                <strong>Columns ({currentData.fields.length}):</strong>{' '}
+                {currentData.fields.join(', ')}
+              </div>
+            </section>
 
-          <div style={{ overflow: 'auto', maxHeight: '420px' }}>
-            <table
+            <section
               style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: '12px',
+                background: '#1e293b',
+                border: '1px solid #334155',
+                borderRadius: '10px',
+                padding: '16px',
+                overflow: 'hidden',
+                display: 'flex',
+                flexDirection: 'column',
               }}
             >
-              <thead>
-                <tr>
-                  {currentData.fields.map((col) => (
-                    <th
-                      key={col}
-                      style={{
-                        textAlign: 'left',
-                        padding: '8px 10px',
-                        borderBottom: '1px solid #475569',
-                        background: '#0f172a',
-                        position: 'sticky',
-                        top: 0,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRows.slice(0, 50).map((row, rIdx) => (
-                  <tr key={rIdx}>
-                    {currentData.fields.map((col) => (
-                      <td
-                        key={col}
-                        style={{
-                          padding: '7px 10px',
-                          borderBottom: '1px solid #334155',
-                          color: '#e2e8f0',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {row[col] === null || row[col] === undefined
-                          ? '—'
-                          : String(row[col])}
-                      </td>
+              <div style={{ fontWeight: 600, marginBottom: '10px' }}>
+                Data Preview (showing up to 50 of {filteredRows.length} rows)
+              </div>
+
+              <div style={{ overflow: 'auto', maxHeight: '420px' }}>
+                <table
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    fontSize: '12px',
+                  }}
+                >
+                  <thead>
+                    <tr>
+                      {currentData.fields.map((col) => (
+                        <th
+                          key={col}
+                          style={{
+                            textAlign: 'left',
+                            padding: '8px 10px',
+                            borderBottom: '1px solid #475569',
+                            background: '#0f172a',
+                            position: 'sticky',
+                            top: 0,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRows.slice(0, 50).map((row, rIdx) => (
+                      <tr key={rIdx}>
+                        {currentData.fields.map((col) => (
+                          <td
+                            key={col}
+                            style={{
+                              padding: '7px 10px',
+                              borderBottom: '1px solid #334155',
+                              color: '#e2e8f0',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {row[col] === null || row[col] === undefined
+                              ? '—'
+                              : String(row[col])}
+                          </td>
+                        ))}
+                      </tr>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </main>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </main>
+        </>
+      )}
     </div>
   );
 }
