@@ -1,5 +1,4 @@
-version: 2
-
+﻿version: 2
 models:
   - name: fct_store_footfall
     description: "Hourly unique visitor count and ping density within a 500m catchment radius of each store"
@@ -35,7 +34,6 @@ models:
         description: "Average distance in meters from store location"
         tests:
           - not_null
-
   - name: fct_cannibalization_metrics
     description: "Visitor overlap summary across existing and proposed stores"
     columns:
@@ -55,7 +53,6 @@ models:
         description: "Count of distinct visitors detected within store catchment"
         tests:
           - not_null
-
   - name: fct_store_cannibalization
     description: "Pairwise cross-store visitor overlap and cannibalization rates between retail locations"
     columns:
@@ -78,5 +75,40 @@ models:
           - not_null
       - name: cannibalization_rate_pct
         description: "Percentage of source store unique visitors also visiting target store"
+        tests:
+          - not_null
+  - name: fct_store_h3_grid
+    description: "H3 resolution-9 hexagonal spatial grid aggregation of store catchment footfall by hour"
+    columns:
+      - name: h3_grid_id
+        description: "Unique MD5 key per H3 cell, store, and hour_of_day"
+        tests:
+          - unique
+          - not_null
+      - name: h3_index
+        description: "Uber H3 resolution-9 hexagonal cell ID string"
+        tests:
+          - not_null
+      - name: store_id
+        description: "Store identifier"
+        tests:
+          - not_null
+      - name: hour_of_day
+        description: "Hour of day (0-23)"
+        tests:
+          - not_null
+      - name: time_period_label
+        description: "Time-of-day bucket (Morning, Afternoon, Evening, Night)"
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Morning', 'Afternoon', 'Evening', 'Night']
+      - name: unique_visitors
+        description: "Distinct devices inside the H3 cell for the hour"
+        tests:
+          - not_null
+      - name: total_pings
+        description: "Total GPS pings inside the H3 cell for the hour"
         tests:
           - not_null
