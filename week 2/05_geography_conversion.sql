@@ -1,0 +1,19 @@
+-- Week 2: Geography Conversion
+
+-- Convert GPS coordinates
+SELECT
+    DEVICEID,
+    LATITUDE,
+    LONGITUDE,
+    ST_ASWKT(ST_MAKEPOINT(LONGITUDE, LATITUDE))
+        AS GEO_LOCATION
+FROM GPS_PINGS_STG
+LIMIT 10;
+
+-- Convert store coordinates
+SELECT
+    STORE_ID,
+    STORE_NAME,
+    ST_ASWKT(ST_MAKEPOINT(LONGITUDE, LATITUDE))
+        AS GEO_LOCATION
+FROM STORE_MASTER_STG;
