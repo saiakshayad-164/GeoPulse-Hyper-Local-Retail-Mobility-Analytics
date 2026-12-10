@@ -1,21 +1,21 @@
-FNAME,LNAME,CELL,EMAIL,SALUTATION,TITLE
-John,Dodge,555-888-8888,jdodge@example.com,Mr.,SVP of Sales
-Sarah,Smith,555-999-8888,ssnith@example.com,Ms.,Senior Sales Rep
-George,Dapper,555-999-0000,gdapper@example.com,Dr.,Director of Healthcare
-Jack,Dodge,555-888-8888,jdodge2@example.com,Mr.,EVP of Sales
-Jessica,Jones,555-999-8888,jjones@example.com,Mrs.,Senior Sales Rep
-Dragon,Davich,555-999-0000,dragonr@example.com,Dr.,Senior Member of Medical Staff
-Steve,Curio,555-555-5454,curious@example.com,Mr.,Janitor
-Laura,Black,555-555-3434,black@example.com,Ms.,Sales Rep
-Wilhelm,Blake,555-555-5543,wblake@example.com,Mr.,CEO
-Winter,Drake,555-555-5554,dragon2@example.com,Mr.,CFO
-Sal,Sands,555-555-5553,sandssquared@example.com,Mr.,CTO
-Julia,Wilds,555-555-9988,jwilds@example.com,Ms.,CMO
-Juniper,Birsch,555-555-5432,woodsy@example.com,Mrs.,Director of Engineering
-Valerie,Duncan,555-555-3433,vduncan@example.com,Ms.,"Senior Member, Technical Staff"
-Patti,Patel,555-555-4334,ppatel@example.com,Mrs.,Head of Software Engineering
-Justin,Short,555-445-3343,jshort@example.com,Mr.,Actor
-John,Downes,555-444-0117,bungie@example.com,Mr.,Master Chief
-Xavier,Birch,555-000-0333,xjb@example.com,Mr.,Chair of Genealogy
-Basil,Wenceslas,555-666-3433,hansa@example.com,Chairman,Chairman
-Alice,Black,555-555-5555,blackalice@example.com,Ms.,Botanist
+cannibalization_pair_id,source_store_id,source_store_name,source_lat,source_lon,source_total_visitors,target_store_id,target_store_name,target_lat,target_lon,shared_unique_devices,subsequent_shift_devices,cannibalization_rate_pct,directional_shift_pct,inter_store_distance_meters
+0260569c964d8de03e8bdccc8c1225a6,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,2923,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,1039,509,35.55,17.41,4350.4
+4173820a8a3007191962653de602a509,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,3830,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,1344,668,35.09,17.44,4245.22
+cde24bb5e028b9d4db66290007125e0e,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,3299,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,1155,528,35.01,16.00,1731.9
+eb5384e08158f2baa74a9310fe7d520b,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,3235,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,1102,547,34.06,16.91,1230.57
+dcd9cb7c9ad8d9cb2a677827edb4ef91,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,4155,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,1344,676,32.35,16.27,4245.22
+41525035d24f2bcda8c4453d9e460388,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,3299,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,1054,520,31.95,15.76,5787.03
+775f8d7ceafb1fa253747f0f0addbfa7,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,3235,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,1026,541,31.72,16.72,4903.14
+f403210b53b014def467720932e65b00,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,2923,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,880,438,30.11,14.98,3485.93
+8a4e0b3a2d770158ce74870d823a8549,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,3235,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,915,474,28.28,14.65,2234.81
+7314e70cd76ca3a0a61c9f6778709d1c,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,2923,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,825,411,28.22,14.06,6035.21
+d49b9a06f88f62a8345a768f2b531b8f,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,4155,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,1155,627,27.80,15.09,1731.9
+40133c58488c240d8652559ae5b8f121,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,3299,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,915,441,27.74,13.37,2234.81
+17ac68d1e804a5e0245cdfe05f871071,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,3830,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,1054,534,27.52,13.94,5787.03
+2cd25af925843b46fa2afbc0b0bf0b04,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,3830,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,1026,485,26.79,12.66,4903.14
+09ac6558e7273db3a3e60d5c95584e5c,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,2923,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,781,399,26.72,13.65,4047.09
+9813c2c3c193b3af14ef1059bd561c04,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,4155,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,1102,555,26.52,13.36,1230.57
+d9a65791889a14f02c13b923e0626451,STORE_A,GeoPulse Coffee - Store A (Sanjay Place),27.1984,78.0081,4155,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,1039,530,25.01,12.76,4350.4
+7c956b152d06cb4114c9b0203e378106,STORE_D,GeoPulse Coffee - Store D (Kamla Nagar),27.213,78.002,3299,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,825,414,25.01,12.55,6035.21
+c0a7b8fb7bbd7c9d49b571b216fdc422,STORE_E,GeoPulse Coffee - Store E (Raja ki Mandi),27.1934,77.997,3235,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,781,382,24.14,11.81,4047.09
+028d184d0d40842ff32743461f38a51a,STORE_B,GeoPulse Coffee - Store B (Tajganj),27.1751,78.0421,3830,STORE_C,GeoPulse Coffee - Store C (Sadar Bazaar),27.1594,78.0116,880,442,22.98,11.54,3485.93

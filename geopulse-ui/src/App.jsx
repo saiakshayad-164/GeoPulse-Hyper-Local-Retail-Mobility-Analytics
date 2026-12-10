@@ -74,17 +74,26 @@ export default function App() {
   const [footfall, setFootfall] = useState({ fileName: '', fields: [], rows: [] });
   const [cannibalization, setCannibalization] = useState({ fileName: '', fields: [], rows: [] });
 
-  const [activeTab, setActiveTab] = useState('h3');
+  const [activeTab, setActiveTab] = useState('cannibalization');
   const [selectedStore, setSelectedStore] = useState('ALL');
   const [selectedPeriod, setSelectedPeriod] = useState('ALL');
 
+  // Day 2: 3D H3 Hexagon Layer State
   const [enable3d, setEnable3d] = useState(true);
   const [elevationScale, setElevationScale] = useState(1.2);
   const [pitchAngle, setPitchAngle] = useState(48);
   const [yawAngle, setYawAngle] = useState(-22);
   const [colorMetric, setColorMetric] = useState('total_pings');
 
+  // Day 3: 3D Cannibalization Arc Layer & Store Scenario Simulator State
+  const [highOverlapOnly, setHighOverlapOnly] = useState(false);
+  const [newStoreImpactMode, setNewStoreImpactMode] = useState(false);
+  const [impactTargetStore, setImpactTargetStore] = useState('ALL');
+  const [arcHeightScale, setArcHeightScale] = useState(1.2);
+  const [trafficShiftMultiplier, setTrafficShiftMultiplier] = useState(1.0);
+
   const [hoveredCell, setHoveredCell] = useState(null);
+  const [hoveredArc, setHoveredArc] = useState(null);
   const [hoveredPt, setHoveredPt] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -132,6 +141,7 @@ export default function App() {
         setSelectedStore('ALL');
         setSelectedPeriod('ALL');
         setHoveredCell(null);
+        setHoveredArc(null);
         setHoveredPt(null);
       } catch (err) {
         setErrorMsg(`${file.name}: ${err?.message || 'Failed to parse CSV file.'}`);
@@ -155,7 +165,7 @@ export default function App() {
   const storeCol = useMemo(
     () =>
       currentData.fields.find((f) =>
-        /^(store_name|store_id|primary_store_name)$/i.test(f.trim())
+        /^(store_name|store_id|source_store_name|primary_store_name)$/i.test(f.trim())
       ),
     [currentData.fields]
   );
@@ -176,8 +186,55 @@ export default function App() {
     return Array.from(set).sort();
   }, [currentData.rows, storeCol]);
 
+  // Distinct target stores for "New Store Impact" scenario dropdown
+  const targetStoreOptions = useMemo(() => {
+    const set = new Set();
+    for (const r of cannibalization.rows) {
+      const tName = String(r.target_store_name ?? r.TARGET_STORE_NAME ?? '').trim();
+      if (tName) set.add(tName);
+    }
+    return Array.from(set).sort();
+  }, [cannibalization.rows]);
+
+  // Identify proposed / newest stores automatically (stores containing "Proposed" or highest net inflow)
+  const proposedStoreNames = useMemo(() => {
+    const explicit = targetStoreOptions.filter((name) => /proposed|new/i.test(name));
+    if (explicit.length > 0) return new Set(explicit);
+    // Fallback: top target store receiving the highest directional visitor shift
+    const inflow = new Map();
+    for (const r of cannibalization.rows) {
+      const tName = String(r.target_store_name ?? r.TARGET_STORE_NAME ?? '').trim();
+      const shift = Number(r.subsequent_shift_devices ?? r.SUBSEQUENT_SHIFT_DEVICES ?? 0) || 0;
+      if (tName) inflow.set(tName, (inflow.get(tName) || 0) + shift);
+    }
+    const sorted = Array.from(inflow.entries()).sort((a, b) => b[1] - a[1]);
+    return new Set(sorted.slice(0, 1).map(([name]) => name));
+  }, [cannibalization.rows, targetStoreOptions]);
+
   const filteredRows = useMemo(() => {
     return currentData.rows.filter((r) => {
+      if (activeTab === 'cannibalization') {
+        const srcName = String(r.source_store_name ?? r.SOURCE_STORE_NAME ?? '').trim();
+        const tgtName = String(r.target_store_name ?? r.TARGET_STORE_NAME ?? '').trim();
+        const rawRate = Number(r.cannibalization_rate_pct ?? r.CANNIBALIZATION_RATE_PCT ?? 0) || 0;
+        const simRate = rawRate * trafficShiftMultiplier;
+
+        if (selectedStore !== 'ALL' && srcName !== selectedStore && tgtName !== selectedStore) {
+          return false;
+        }
+        if (highOverlapOnly && simRate <= 25) {
+          return false;
+        }
+        if (newStoreImpactMode) {
+          if (impactTargetStore !== 'ALL') {
+            if (tgtName !== impactTargetStore) return false;
+          } else if (proposedStoreNames.size > 0 && !proposedStoreNames.has(tgtName)) {
+            return false;
+          }
+        }
+        return true;
+      }
+
       const storeMatch =
         !storeCol ||
         selectedStore === 'ALL' ||
@@ -188,8 +245,21 @@ export default function App() {
         String(r[periodCol] ?? '').trim() === selectedPeriod;
       return storeMatch && periodMatch;
     });
-  }, [currentData.rows, storeCol, selectedStore, periodCol, selectedPeriod]);
+  }, [
+    currentData.rows,
+    activeTab,
+    storeCol,
+    selectedStore,
+    periodCol,
+    selectedPeriod,
+    highOverlapOnly,
+    newStoreImpactMode,
+    impactTargetStore,
+    proposedStoreNames,
+    trafficShiftMultiplier,
+  ]);
 
+  // Day 2: H3 Hex Aggregation
   const aggregatedHexCells = useMemo(() => {
     if (activeTab !== 'h3' || filteredRows.length === 0) return [];
     const byHex = new Map();
@@ -309,6 +379,170 @@ export default function App() {
       .sort((a, b) => a.depth - b.depth);
   }, [aggregatedHexCells, enable3d, elevationScale, pitchAngle, yawAngle, colorMetric]);
 
+  // Day 3: 3D Origin-Destination Cannibalization Arc Projection (Store A -> Store B)
+  const projectedArcData = useMemo(() => {
+    if (activeTab !== 'cannibalization' || cannibalization.rows.length === 0) {
+      return { nodes: [], arcs: [] };
+    }
+
+    const nodeMap = new Map();
+    const rawPairs = [];
+
+    for (const r of cannibalization.rows) {
+      const sLat = Number(r.source_lat ?? r.SOURCE_LAT);
+      const sLon = Number(r.source_lon ?? r.SOURCE_LON);
+      const tLat = Number(r.target_lat ?? r.TARGET_LAT);
+      const tLon = Number(r.target_lon ?? r.TARGET_LON);
+      if (
+        !Number.isFinite(sLat) ||
+        !Number.isFinite(sLon) ||
+        !Number.isFinite(tLat) ||
+        !Number.isFinite(tLon)
+      ) {
+        continue;
+      }
+
+      const srcId = String(r.source_store_id ?? r.SOURCE_STORE_ID ?? '');
+      const srcName = String(r.source_store_name ?? r.SOURCE_STORE_NAME ?? srcId);
+      const tgtId = String(r.target_store_id ?? r.TARGET_STORE_ID ?? '');
+      const tgtName = String(r.target_store_name ?? r.TARGET_STORE_NAME ?? tgtId);
+      const visitors = Number(r.source_total_visitors ?? r.SOURCE_TOTAL_VISITORS ?? 0) || 0;
+
+      if (!nodeMap.has(srcName)) {
+        nodeMap.set(srcName, { id: srcId, name: srcName, lat: sLat, lon: sLon, visitors });
+      }
+      if (!nodeMap.has(tgtName)) {
+        nodeMap.set(tgtName, { id: tgtId, name: tgtName, lat: tLat, lon: tLon, visitors: 0 });
+      }
+      rawPairs.push(r);
+    }
+
+    if (nodeMap.size === 0) return { nodes: [], arcs: [] };
+
+    let minLat = Infinity,
+      maxLat = -Infinity,
+      minLon = Infinity,
+      maxLon = -Infinity;
+
+    for (const n of nodeMap.values()) {
+      if (n.lat < minLat) minLat = n.lat;
+      if (n.lat > maxLat) maxLat = n.lat;
+      if (n.lon < minLon) minLon = n.lon;
+      if (n.lon > maxLon) maxLon = n.lon;
+    }
+
+    const midLat = (minLat + maxLat) / 2;
+    const midLon = (minLon + maxLon) / 2;
+    const spanLat = Math.max(maxLat - minLat, 0.008);
+    const spanLon = Math.max(maxLon - minLon, 0.008);
+
+    const yawRad = (yawAngle * Math.PI) / 180;
+    const pitchRad = (pitchAngle * Math.PI) / 180;
+    const cosY = Math.cos(yawRad);
+    const sinY = Math.sin(yawRad);
+    const tiltFactor = enable3d ? Math.cos(pitchRad) : 1;
+
+    const projectCoord = (lat, lon) => {
+      const nx = ((lon - midLon) / (spanLon / 2)) * 230;
+      const ny = -((lat - midLat) / (spanLat / 2)) * 170;
+      const rx = nx * cosY - ny * sinY;
+      const ry = nx * sinY + ny * cosY;
+      return { sx: 340 + rx, sy: 255 + ry * tiltFactor };
+    };
+
+    const nodes = Array.from(nodeMap.values()).map((n) => ({
+      ...n,
+      ...projectCoord(n.lat, n.lon),
+      isProposed: proposedStoreNames.has(n.name),
+    }));
+
+    const visibleIds = new Set(
+      filteredRows.map((r) => String(r.cannibalization_pair_id ?? r.CANNIBALIZATION_PAIR_ID ?? ''))
+    );
+
+    const arcs = rawPairs
+      .map((r, idx) => {
+        const pairId = String(r.cannibalization_pair_id ?? r.CANNIBALIZATION_PAIR_ID ?? idx);
+        const srcName = String(r.source_store_name ?? r.SOURCE_STORE_NAME ?? '');
+        const tgtName = String(r.target_store_name ?? r.TARGET_STORE_NAME ?? '');
+        const sLat = Number(r.source_lat ?? r.SOURCE_LAT);
+        const sLon = Number(r.source_lon ?? r.SOURCE_LON);
+        const tLat = Number(r.target_lat ?? r.TARGET_LAT);
+        const tLon = Number(r.target_lon ?? r.TARGET_LON);
+
+        const baseRate = Number(r.cannibalization_rate_pct ?? r.CANNIBALIZATION_RATE_PCT ?? 0) || 0;
+        const rate = +(baseRate * trafficShiftMultiplier).toFixed(2);
+        const shiftPct =
+          +((Number(r.directional_shift_pct ?? r.DIRECTIONAL_SHIFT_PCT ?? 0) || 0) *
+            trafficShiftMultiplier).toFixed(2);
+        const sharedDevices = Math.round(
+          (Number(r.shared_unique_devices ?? r.SHARED_UNIQUE_DEVICES ?? 0) || 0) *
+            trafficShiftMultiplier
+        );
+        const shiftDevices = Math.round(
+          (Number(r.subsequent_shift_devices ?? r.SUBSEQUENT_SHIFT_DEVICES ?? 0) || 0) *
+            trafficShiftMultiplier
+        );
+        const distMeters = Number(r.inter_store_distance_meters ?? r.INTER_STORE_DISTANCE_METERS ?? 0) || 0;
+
+        const p1 = projectCoord(sLat, sLon);
+        const p2 = projectCoord(tLat, tLon);
+        const chord = Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy);
+
+        // 3D parabolic apex height proportional to cannibalization rate & pitch
+        const apexLift = enable3d
+          ? (32 + rate * 2.1 + chord * 0.14) * arcHeightScale * Math.sin(pitchRad)
+          : 12;
+
+        const ctrlX = (p1.sx + p2.sx) / 2;
+        const ctrlY = (p1.sy + p2.sy) / 2 - apexLift;
+
+        // Point on quadratic Bezier at t=0.72 for directional arrowhead
+        const t = 0.72;
+        const arrowX = (1 - t) * (1 - t) * p1.sx + 2 * (1 - t) * t * ctrlX + t * t * p2.sx;
+        const arrowY = (1 - t) * (1 - t) * p1.sy + 2 * (1 - t) * t * ctrlY + t * t * p2.sy;
+        const dx = 2 * (1 - t) * (ctrlX - p1.sx) + 2 * t * (p2.sx - ctrlX);
+        const dy = 2 * (1 - t) * (ctrlY - p1.sy) + 2 * t * (p2.sy - ctrlY);
+        const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+        const isHighOverlap = rate > 25;
+        const isActive = visibleIds.has(pairId);
+
+        return {
+          pairId,
+          srcName,
+          tgtName,
+          rate,
+          shiftPct,
+          sharedDevices,
+          shiftDevices,
+          distMeters,
+          p1,
+          p2,
+          ctrlX,
+          ctrlY,
+          arrowX,
+          arrowY,
+          angleDeg,
+          isHighOverlap,
+          isActive,
+        };
+      })
+      .sort((a, b) => Number(a.isActive) - Number(b.isActive) || a.rate - b.rate);
+
+    return { nodes, arcs };
+  }, [
+    activeTab,
+    cannibalization.rows,
+    filteredRows,
+    enable3d,
+    pitchAngle,
+    yawAngle,
+    arcHeightScale,
+    trafficShiftMultiplier,
+    proposedStoreNames,
+  ]);
+
   const geoPoints = useMemo(
     () => findLatLon(filteredRows, currentData.fields),
     [filteredRows, currentData.fields]
@@ -340,75 +574,130 @@ export default function App() {
   const kpis = useMemo(() => {
     const visitors = sumColumn(filteredRows, currentData.fields, [
       /^unique_visitors$/i,
+      /^source_total_visitors$/i,
       /visitor/i,
     ]);
     const pings = sumColumn(filteredRows, currentData.fields, [
       /^total_pings$/i,
+      /^shared_unique_devices$/i,
       /ping/i,
     ]);
     const dist = sumColumn(filteredRows, currentData.fields, [
       /^avg_distance_meters$/i,
+      /^inter_store_distance_meters$/i,
       /distance/i,
     ]);
     const overlap = sumColumn(filteredRows, currentData.fields, [
+      /^cannibalization_rate_pct$/i,
       /overlap/i,
       /cannibal/i,
-      /share/i,
     ]);
-    return { visitors, pings, dist, overlap };
-  }, [filteredRows, currentData.fields]);
+    const highRiskPairs = filteredRows.filter(
+      (r) =>
+        (Number(r.cannibalization_rate_pct ?? r.CANNIBALIZATION_RATE_PCT ?? 0) || 0) *
+          trafficShiftMultiplier >
+        25
+    ).length;
+    return { visitors, pings, dist, overlap, highRiskPairs };
+  }, [filteredRows, currentData.fields, trafficShiftMultiplier]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setSelectedStore('ALL');
     setSelectedPeriod('ALL');
     setHoveredCell(null);
+    setHoveredArc(null);
     setHoveredPt(null);
   };
 
-  const handleExportKeplerH3Config = () => {
-    const keplerConfig = {
-      version: 'v1',
-      config: {
-        visState: {
-          layers: [
-            {
-              id: 'h3_store_footfall_3d',
-              type: 'hexagonId',
-              config: {
-                dataId: 'fct_store_h3_grid',
-                label: '3D H3 Store Catchment Footfall (Res 9)',
-                columns: { hex_id: 'h3_index' },
-                isVisible: true,
-                visConfig: {
-                  opacity: 0.85,
-                  colorRange: {
-                    name: 'Uber Viz Sequential',
-                    type: 'sequential',
-                    colors: ['#38bdf8', '#34d399', '#fbbf24', '#fb7185'],
+  const handleExportKeplerConfig = () => {
+    const keplerConfig =
+      activeTab === 'cannibalization'
+        ? {
+            version: 'v1',
+            config: {
+              visState: {
+                layers: [
+                  {
+                    id: 'store_cannibalization_3d_arc',
+                    type: 'arc',
+                    config: {
+                      dataId: 'fct_store_cannibalization',
+                      label: 'Store A -> Store B 3D Cannibalization Arcs',
+                      columns: {
+                        lat0: 'source_lat',
+                        lng0: 'source_lon',
+                        lat1: 'target_lat',
+                        lng1: 'target_lon',
+                      },
+                      isVisible: true,
+                      visConfig: {
+                        opacity: 0.9,
+                        thickness: 3.5,
+                        colorRange: {
+                          name: 'Cannibalization Risk',
+                          type: 'sequential',
+                          colors: ['#38bdf8', '#a855f7', '#fbbf24', '#ef4444'],
+                        },
+                        sizeRange: [1, 10],
+                        targetColor: [239, 68, 68],
+                      },
+                    },
+                    visualChannels: {
+                      colorField: { name: 'cannibalization_rate_pct', type: 'real' },
+                      colorScale: 'quantile',
+                      sizeField: { name: 'shared_unique_devices', type: 'integer' },
+                      sizeScale: 'linear',
+                    },
                   },
-                  coverage: 0.92,
-                  enable3d: enable3d,
-                  elevationScale: elevationScale,
-                  enableElevationZoomFactor: true,
-                },
+                ],
+                filters: [
+                  {
+                    id: 'high_cannibalization_filter',
+                    dataId: ['fct_store_cannibalization'],
+                    name: ['cannibalization_rate_pct'],
+                    type: 'range',
+                    value: highOverlapOnly ? [25, 100] : [0, 100],
+                  },
+                ],
               },
-              visualChannels: {
-                colorField: { name: colorMetric, type: 'integer' },
-                colorScale: 'quantile',
-                sizeField: { name: 'unique_visitors', type: 'integer' },
-                sizeScale: 'linear',
+              mapState: {
+                pitch: pitchAngle,
+                bearing: yawAngle,
+                dragRotate: true,
               },
             },
-          ],
-        },
-        mapState: {
-          pitch: pitchAngle,
-          bearing: yawAngle,
-          dragRotate: true,
-        },
-      },
-    };
+          }
+        : {
+            version: 'v1',
+            config: {
+              visState: {
+                layers: [
+                  {
+                    id: 'h3_store_footfall_3d',
+                    type: 'hexagonId',
+                    config: {
+                      dataId: 'fct_store_h3_grid',
+                      label: '3D H3 Store Catchment Footfall (Res 9)',
+                      columns: { hex_id: 'h3_index' },
+                      isVisible: true,
+                      visConfig: {
+                        opacity: 0.85,
+                        coverage: 0.92,
+                        enable3d: enable3d,
+                        elevationScale: elevationScale,
+                      },
+                    },
+                    visualChannels: {
+                      colorField: { name: colorMetric, type: 'integer' },
+                      sizeField: { name: 'unique_visitors', type: 'integer' },
+                    },
+                  },
+                ],
+              },
+              mapState: { pitch: pitchAngle, bearing: yawAngle, dragRotate: true },
+            },
+          };
 
     const blob = new Blob([JSON.stringify(keplerConfig, null, 2)], {
       type: 'application/json',
@@ -416,7 +705,10 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'kepler_h3_3d_config.json';
+    a.download =
+      activeTab === 'cannibalization'
+        ? 'kepler_cannibalization_arc_config.json'
+        : 'kepler_h3_3d_config.json';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -446,12 +738,17 @@ export default function App() {
       >
         <div>
           <h1 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
-            GeoPulse Hyper — 3D H3 Spatial & Retail Mobility Dashboard
+            GeoPulse Hyper — 3D Spatial Mobility & Cannibalization Simulator
           </h1>
           <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
             {hasData ? (
               <>
                 Active Dataset: <strong style={{ color: '#38bdf8' }}>{currentData.fileName}</strong>
+                {activeTab === 'cannibalization' && (
+                  <span style={{ marginLeft: '10px', color: '#f472b6' }}>
+                    • 3D Origin-Destination Flow ({filteredRows.length} active store pairs)
+                  </span>
+                )}
                 {activeTab === 'h3' && (
                   <span style={{ marginLeft: '10px', color: '#34d399' }}>
                     • H3 Resolution-9 ({projectedHexTowers.length} unique hex cells)
@@ -459,12 +756,33 @@ export default function App() {
                 )}
               </>
             ) : (
-              'Load fct_store_h3_grid.csv, footfall, or cannibalization snapshots'
+              'Load fct_store_cannibalization.csv, fct_store_h3_grid.csv, or footfall snapshots'
             )}
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <label
+            style={{
+              padding: '7px 11px',
+              borderRadius: '6px',
+              border: '1px solid #7c3aed',
+              background: '#3b0764',
+              color: '#f3e8ff',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            + Cannibalization CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => handleFileUpload(e, 'cannibalization')}
+              style={{ display: 'none' }}
+            />
+          </label>
+
           <label
             style={{
               padding: '7px 11px',
@@ -503,27 +821,6 @@ export default function App() {
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => handleFileUpload(e, 'footfall')}
-              style={{ display: 'none' }}
-            />
-          </label>
-
-          <label
-            style={{
-              padding: '7px 11px',
-              borderRadius: '6px',
-              border: '1px solid #7c3aed',
-              background: '#3b0764',
-              color: '#f3e8ff',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            + Cannibalization CSV
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={(e) => handleFileUpload(e, 'cannibalization')}
               style={{ display: 'none' }}
             />
           </label>
@@ -572,6 +869,22 @@ export default function App() {
           )}
 
           <button
+            onClick={() => handleTabChange('cannibalization')}
+            style={{
+              padding: '7px 13px',
+              borderRadius: '6px',
+              border: '1px solid #475569',
+              cursor: 'pointer',
+              background: activeTab === 'cannibalization' ? '#7c3aed' : '#0f172a',
+              color: '#fff',
+              fontWeight: 600,
+              fontSize: '12px',
+            }}
+          >
+            3D Cannibalization Arcs ({cannibalization.rows.length})
+          </button>
+
+          <button
             onClick={() => handleTabChange('h3')}
             style={{
               padding: '7px 13px',
@@ -601,22 +914,6 @@ export default function App() {
             }}
           >
             Footfall ({footfall.rows.length})
-          </button>
-
-          <button
-            onClick={() => handleTabChange('cannibalization')}
-            style={{
-              padding: '7px 13px',
-              borderRadius: '6px',
-              border: '1px solid #475569',
-              cursor: 'pointer',
-              background: activeTab === 'cannibalization' ? '#7c3aed' : '#0f172a',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '12px',
-            }}
-          >
-            Cannibalization ({cannibalization.rows.length})
           </button>
         </div>
       </header>
@@ -658,38 +955,17 @@ export default function App() {
               textAlign: 'center',
             }}
           >
-            <h2 style={{ margin: '0 0 8px', fontSize: '20px' }}>
-              Load{' '}
-              {activeTab === 'h3'
-                ? 'H3 Spatial Grid'
-                : activeTab === 'footfall'
-                ? 'Footfall'
-                : 'Cannibalization'}{' '}
-              CSV
-            </h2>
+            <h2 style={{ margin: '0 0 8px', fontSize: '20px' }}>Load Snowflake Mart CSV</h2>
             <p style={{ margin: '0 0 22px', fontSize: '13px', color: '#94a3b8', lineHeight: 1.5 }}>
-              Select{' '}
-              <code>
-                {activeTab === 'h3'
-                  ? 'fct_store_h3_grid.csv'
-                  : activeTab === 'footfall'
-                  ? 'fct_store_footfall.csv'
-                  : 'fct_store_cannibalization.csv'}
-              </code>{' '}
-              to render 3D H3 hexagonal towers, KPIs, and spatial previews.
+              Upload <code>fct_store_cannibalization.csv</code>, <code>fct_store_h3_grid.csv</code>,
+              or <code>fct_store_footfall.csv</code> to render 3D arcs & H3 towers.
             </p>
-
             <label
               style={{
                 display: 'inline-block',
                 padding: '10px 20px',
                 borderRadius: '8px',
-                background:
-                  activeTab === 'h3'
-                    ? '#059669'
-                    : activeTab === 'footfall'
-                    ? '#0284c7'
-                    : '#7c3aed',
+                background: '#7c3aed',
                 color: '#ffffff',
                 fontWeight: 600,
                 fontSize: '14px',
@@ -718,7 +994,11 @@ export default function App() {
           >
             <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
               <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                {activeTab === 'h3' ? 'ACTIVE H3 HEX CELLS' : 'LOADED ROWS'}
+                {activeTab === 'h3'
+                  ? 'ACTIVE H3 HEX CELLS'
+                  : activeTab === 'cannibalization'
+                  ? 'ACTIVE STORE PAIRS'
+                  : 'LOADED ROWS'}
               </div>
               <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px' }}>
                 {(activeTab === 'h3'
@@ -728,29 +1008,11 @@ export default function App() {
               </div>
             </div>
 
-            {kpis.visitors && (
-              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#94a3b8' }}>UNIQUE VISITORS</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#38bdf8', marginTop: '4px' }}>
-                  {Math.round(kpis.visitors.sum).toLocaleString()}
-                </div>
-              </div>
-            )}
-
-            {kpis.pings && (
-              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#94a3b8' }}>TOTAL GPS PINGS</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#34d399', marginTop: '4px' }}>
-                  {Math.round(kpis.pings.sum).toLocaleString()}
-                </div>
-              </div>
-            )}
-
-            {kpis.dist && (
-              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#94a3b8' }}>AVG CATCHMENT DIST (M)</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#fbbf24', marginTop: '4px' }}>
-                  {kpis.dist.avg.toFixed(1)}
+            {activeTab === 'cannibalization' && (
+              <div style={{ background: '#1e293b', border: '1px solid #ef4444', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#fca5a5' }}>HIGH OVERLAP PAIRS (&gt;25%)</div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#ef4444', marginTop: '4px' }}>
+                  {kpis.highRiskPairs}
                 </div>
               </div>
             )}
@@ -759,7 +1021,31 @@ export default function App() {
               <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
                 <div style={{ fontSize: '11px', color: '#94a3b8' }}>AVG CANNIBALIZATION %</div>
                 <div style={{ fontSize: '20px', fontWeight: 700, color: '#f472b6', marginTop: '4px' }}>
-                  {kpis.overlap.avg.toFixed(2)}%
+                  {(kpis.overlap.avg * (activeTab === 'cannibalization' ? trafficShiftMultiplier : 1)).toFixed(2)}%
+                </div>
+              </div>
+            )}
+
+            {kpis.pings && (
+              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                  {activeTab === 'cannibalization' ? 'SHARED UNIQUE DEVICES' : 'TOTAL GPS PINGS'}
+                </div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#34d399', marginTop: '4px' }}>
+                  {Math.round(
+                    kpis.pings.sum * (activeTab === 'cannibalization' ? trafficShiftMultiplier : 1)
+                  ).toLocaleString()}
+                </div>
+              </div>
+            )}
+
+            {kpis.dist && (
+              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                  {activeTab === 'cannibalization' ? 'AVG INTER-STORE DIST (M)' : 'AVG CATCHMENT DIST (M)'}
+                </div>
+                <div style={{ fontSize: '20px', fontWeight: 700, color: '#fbbf24', marginTop: '4px' }}>
+                  {kpis.dist.avg.toFixed(1)}
                 </div>
               </div>
             )}
@@ -784,7 +1070,382 @@ export default function App() {
                 flexDirection: 'column',
               }}
             >
-              {activeTab === 'h3' ? (
+              {activeTab === 'cannibalization' ? (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '8px',
+                      marginBottom: '10px',
+                    }}
+                  >
+                    <div>
+                      <span style={{ fontWeight: 700, fontSize: '14px' }}>
+                        3D Cannibalization Arc Layer &amp; Store Scenario Simulator
+                      </span>
+                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                        Store A (<code>source</code>) → Store B (<code>target</code>) cross-store visitor flow
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <button
+                        onClick={() => setHighOverlapOnly((v) => !v)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #ef4444',
+                          background: highOverlapOnly ? '#dc2626' : '#0f172a',
+                          color: '#fff',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {highOverlapOnly ? '★ High Overlap (>25%) ON' : 'Filter High Overlap (>25%)'}
+                      </button>
+
+                      <button
+                        onClick={() => setNewStoreImpactMode((v) => !v)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #a855f7',
+                          background: newStoreImpactMode ? '#7c3aed' : '#0f172a',
+                          color: '#fff',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {newStoreImpactMode ? '★ New Store Impact ON' : 'New Store Impact Filter'}
+                      </button>
+
+                      <button
+                        onClick={handleExportKeplerConfig}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #475569',
+                          background: '#0f172a',
+                          color: '#38bdf8',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Export Kepler Arc JSON
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scenario Simulator & 3D Camera Controls */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                      gap: '10px',
+                      background: '#0f172a',
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      marginBottom: '10px',
+                      fontSize: '11px',
+                      color: '#cbd5e1',
+                    }}
+                  >
+                    <label>
+                      Target / Proposed Store
+                      <select
+                        value={impactTargetStore}
+                        onChange={(e) => {
+                          setImpactTargetStore(e.target.value);
+                          if (e.target.value !== 'ALL') setNewStoreImpactMode(true);
+                        }}
+                        style={{
+                          width: '100%',
+                          marginTop: '3px',
+                          padding: '3px 6px',
+                          borderRadius: '4px',
+                          background: '#1e293b',
+                          color: '#f8fafc',
+                          border: '1px solid #334155',
+                          fontSize: '11px',
+                        }}
+                      >
+                        <option value="ALL">
+                          {newStoreImpactMode
+                            ? `Proposed Stores (${Array.from(proposedStoreNames).join(', ') || 'Auto'})`
+                            : 'All Target Stores'}
+                        </option>
+                        {targetStoreOptions.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Scenario Shift Multiplier: <strong>{trafficShiftMultiplier.toFixed(2)}x</strong>
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="1.8"
+                        step="0.05"
+                        value={trafficShiftMultiplier}
+                        onChange={(e) => setTrafficShiftMultiplier(Number(e.target.value))}
+                        style={{ width: '100%' }}
+                      />
+                    </label>
+
+                    <label>
+                      3D Arc Altitude: <strong>{arcHeightScale.toFixed(1)}x</strong>
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="2.2"
+                        step="0.1"
+                        value={arcHeightScale}
+                        onChange={(e) => setArcHeightScale(Number(e.target.value))}
+                        style={{ width: '100%' }}
+                      />
+                    </label>
+
+                    <label>
+                      3D Pitch / Bearing:{' '}
+                      <strong>
+                        {pitchAngle}° / {yawAngle}°
+                      </strong>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <input
+                          type="range"
+                          min="15"
+                          max="68"
+                          step="1"
+                          value={pitchAngle}
+                          onChange={(e) => setPitchAngle(Number(e.target.value))}
+                          style={{ width: '50%' }}
+                        />
+                        <input
+                          type="range"
+                          min="-90"
+                          max="90"
+                          step="2"
+                          value={yawAngle}
+                          onChange={(e) => setYawAngle(Number(e.target.value))}
+                          style={{ width: '50%' }}
+                        />
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* 3D Origin-Destination Arc Viewport */}
+                  <div style={{ position: 'relative' }}>
+                    {projectedArcData.arcs.length > 0 ? (
+                      <svg
+                        viewBox="0 0 680 430"
+                        style={{
+                          width: '100%',
+                          height: '380px',
+                          background: 'radial-gradient(circle at 50% 48%, #161632 0%, #070b16 100%)',
+                          borderRadius: '8px',
+                          border: '1px solid #334155',
+                        }}
+                      >
+                        {/* Perspective grid */}
+                        <g stroke="#1e293b" strokeWidth="1" opacity="0.65">
+                          <line x1="70" y1="255" x2="610" y2="255" />
+                          <line x1="340" y1="70" x2="340" y2="405" />
+                          <ellipse cx="340" cy="255" rx="245" ry="130" fill="none" />
+                          <ellipse cx="340" cy="255" rx="150" ry="78" fill="none" />
+                        </g>
+
+                        {/* 3D Parabolic Bezier Arcs */}
+                        {projectedArcData.arcs.map((arc) => {
+                          const isHovered = hoveredArc?.pairId === arc.pairId;
+                          const strokeColor = !arc.isActive
+                            ? '#334155'
+                            : arc.isHighOverlap
+                            ? '#ef4444'
+                            : '#38bdf8';
+                          const strokeWidth = isHovered
+                            ? 4.5
+                            : arc.isHighOverlap
+                            ? Math.max(2.6, Math.min(5, arc.rate / 10))
+                            : 1.6;
+                          const opacity = !arc.isActive ? 0.16 : isHovered ? 1 : 0.85;
+
+                          return (
+                            <g
+                              key={arc.pairId}
+                              style={{ cursor: 'pointer' }}
+                              onMouseEnter={() => setHoveredArc(arc)}
+                              onMouseLeave={() => setHoveredArc(null)}
+                            >
+                              {/* Ground shadow line */}
+                              {arc.isActive && (
+                                <line
+                                  x1={arc.p1.sx}
+                                  y1={arc.p1.sy}
+                                  x2={arc.p2.sx}
+                                  y2={arc.p2.sy}
+                                  stroke={strokeColor}
+                                  strokeWidth="1"
+                                  strokeDasharray="3 3"
+                                  opacity="0.25"
+                                />
+                              )}
+
+                              {/* Elevated 3D Bezier Arc */}
+                              <path
+                                d={`M ${arc.p1.sx} ${arc.p1.sy} Q ${arc.ctrlX} ${arc.ctrlY} ${arc.p2.sx} ${arc.p2.sy}`}
+                                fill="none"
+                                stroke={isHovered ? '#fbbf24' : strokeColor}
+                                strokeWidth={strokeWidth}
+                                strokeLinecap="round"
+                                opacity={opacity}
+                              />
+
+                              {/* Directional Arrowhead along Arc */}
+                              {arc.isActive && (
+                                <polygon
+                                  points="-5,-3.5 5,0 -5,3.5"
+                                  fill={isHovered ? '#fbbf24' : arc.isHighOverlap ? '#fca5a5' : '#7dd3fc'}
+                                  transform={`translate(${arc.arrowX}, ${arc.arrowY}) rotate(${arc.angleDeg})`}
+                                />
+                              )}
+                            </g>
+                          );
+                        })}
+
+                        {/* Store Origin & Target Nodes */}
+                        {projectedArcData.nodes.map((node) => (
+                          <g key={node.name}>
+                            {node.isProposed && (
+                              <circle
+                                cx={node.sx}
+                                cy={node.sy}
+                                r="14"
+                                fill="none"
+                                stroke="#f43f5e"
+                                strokeWidth="1.5"
+                                strokeDasharray="3 2"
+                              />
+                            )}
+                            <circle
+                              cx={node.sx}
+                              cy={node.sy}
+                              r={node.isProposed ? 7 : 5.5}
+                              fill={node.isProposed ? '#ef4444' : '#38bdf8'}
+                              stroke="#0f172a"
+                              strokeWidth="1.5"
+                            />
+                            <text
+                              x={node.sx}
+                              y={node.sy + 15}
+                              textAnchor="middle"
+                              fill={node.isProposed ? '#fca5a5' : '#e2e8f0'}
+                              fontSize="10"
+                              fontWeight={node.isProposed ? '700' : '600'}
+                            >
+                              {node.name}
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
+                    ) : (
+                      <div
+                        style={{
+                          height: '380px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: '#0b1120',
+                          borderRadius: '8px',
+                          color: '#94a3b8',
+                          fontSize: '13px',
+                          textAlign: 'center',
+                          padding: '16px',
+                        }}
+                      >
+                        Upload real <code>fct_store_cannibalization.csv</code> (with{' '}
+                        <code>source_lat, source_lon, target_lat, target_lon</code>) to render 3D arcs.
+                      </div>
+                    )}
+
+                    {/* Hover Tooltip for 3D Arc */}
+                    {hoveredArc && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '12px',
+                          left: '12px',
+                          background: 'rgba(15, 23, 42, 0.95)',
+                          border: `1px solid ${hoveredArc.isHighOverlap ? '#ef4444' : '#38bdf8'}`,
+                          borderRadius: '8px',
+                          padding: '10px 12px',
+                          fontSize: '12px',
+                          pointerEvents: 'none',
+                          boxShadow: '0 8px 20px rgba(0,0,0,0.45)',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            color: hoveredArc.isHighOverlap ? '#f87171' : '#38bdf8',
+                            marginBottom: '4px',
+                          }}
+                        >
+                          {hoveredArc.srcName} → {hoveredArc.tgtName}
+                        </div>
+                        <div>
+                          Cannibalization Overlap:{' '}
+                          <strong style={{ color: hoveredArc.isHighOverlap ? '#ef4444' : '#34d399' }}>
+                            {hoveredArc.rate}% {hoveredArc.isHighOverlap ? '(HIGH >25%)' : ''}
+                          </strong>
+                        </div>
+                        <div>
+                          Directional Visitor Shift: <strong>{hoveredArc.shiftPct}%</strong> (
+                          {hoveredArc.shiftDevices} devices)
+                        </div>
+                        <div>
+                          Shared Devices: <strong>{hoveredArc.sharedDevices}</strong> • Distance:{' '}
+                          <strong>{Math.round(hoveredArc.distMeters)}m</strong>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Arc Legend */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        bottom: '12px',
+                        right: '12px',
+                        background: 'rgba(15, 23, 42, 0.88)',
+                        border: '1px solid #334155',
+                        borderRadius: '6px',
+                        padding: '6px 10px',
+                        fontSize: '11px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ width: 14, height: 3, background: '#ef4444' }} />
+                        High Overlap (&gt;25%)
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ width: 14, height: 2, background: '#38bdf8' }} />
+                        Standard (&le;25%)
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : activeTab === 'h3' ? (
                 <>
                   <div
                     style={{
@@ -824,7 +1485,7 @@ export default function App() {
                       </button>
 
                       <button
-                        onClick={handleExportKeplerH3Config}
+                        onClick={handleExportKeplerConfig}
                         style={{
                           padding: '5px 10px',
                           borderRadius: '6px',
@@ -1017,29 +1678,6 @@ export default function App() {
                         </div>
                       </div>
                     )}
-
-                    <div
-                      style={{
-                        position: 'absolute',
-                        bottom: '12px',
-                        right: '12px',
-                        background: 'rgba(15, 23, 42, 0.88)',
-                        border: '1px solid #334155',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '11px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <span style={{ color: '#94a3b8' }}>Low Density</span>
-                      <span style={{ width: 12, height: 10, background: '#38bdf8', borderRadius: 2 }} />
-                      <span style={{ width: 12, height: 10, background: '#34d399', borderRadius: 2 }} />
-                      <span style={{ width: 12, height: 10, background: '#fbbf24', borderRadius: 2 }} />
-                      <span style={{ width: 12, height: 10, background: '#fb7185', borderRadius: 2 }} />
-                      <span style={{ color: '#94a3b8' }}>Peak Footfall</span>
-                    </div>
                   </div>
                 </>
               ) : (
@@ -1079,7 +1717,7 @@ export default function App() {
                             cx={cx}
                             cy={cy}
                             r="4"
-                            fill={activeTab === 'footfall' ? '#38bdf8' : '#a855f7'}
+                            fill="#38bdf8"
                             fillOpacity="0.75"
                             style={{ cursor: 'pointer' }}
                             onMouseEnter={() => setHoveredPt(pt)}
