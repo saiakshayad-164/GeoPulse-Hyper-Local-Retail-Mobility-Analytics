@@ -26,4 +26,4 @@
 - [x] Day 2: Configure 3D H3 Hexagon Grid layer in `geopulse-ui` (`elevation = unique_visitors`, color scale = footfall density) to render 3D extruded towers.
 - [x] Day 3: Add 3D Cannibalization Arc layer (`Store A -> Store B` cross-store traffic flow) with high-cannibalization (`>25%`) highlights and "New Store Impact" overlap filters.
 - [x] Day 4: Configure 24-hour animated playback timeline slider (`hour_of_day`), Morning Commute (`7-10 AM`) vs. Evening Rush (`5-8 PM`) presets, and live KPI cards.
-- [ ] Day 5: Complete end-to-end dbt & UI audit, export final 3D config (`viz/kepler_3d_final_config.json`), and finalize `FINAL_REVIEW.md` demo pack.
+- [x] Day 5: Complete end-to-end dbt & UI audit, export final 3D config (`viz/kepler_3d_final_config.json`), and finalize `FINAL_REVIEW.md` demo pack.
