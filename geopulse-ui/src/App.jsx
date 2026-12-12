@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Papa from 'papaparse';
+
 function parseCsvText(csvText) {
   const cleaned = csvText.replace(/^\uFEFF/, '').trim();
   if (!cleaned) throw new Error('Selected CSV file is empty.');
@@ -17,6 +18,7 @@ function parseCsvText(csvText) {
   }
   return { fields, rows };
 }
+
 function sumColumn(rows, fields, patterns) {
   const col = fields.find((f) => patterns.some((rx) => rx.test(f.trim())));
   if (!col) return null;
@@ -31,6 +33,7 @@ function sumColumn(rows, fields, patterns) {
   }
   return count > 0 ? { col, sum, avg: sum / count } : null;
 }
+
 function getDensityColor(ratio) {
   const t = Math.max(0, Math.min(1, ratio));
   if (t < 0.25) return { top: '#38bdf8', left: '#0284c7', right: '#0369a1' };
@@ -38,6 +41,7 @@ function getDensityColor(ratio) {
   if (t < 0.75) return { top: '#fbbf24', left: '#d97706', right: '#b45309' };
   return { top: '#fb7185', left: '#e11d48', right: '#be123c' };
 }
+
 function hexPoints(cx, cy, rx, ry) {
   const pts = [];
   for (let i = 0; i < 6; i++) {
@@ -46,6 +50,7 @@ function hexPoints(cx, cy, rx, ry) {
   }
   return pts;
 }
+
 function formatHourLabel(h) {
   const hr = Number(h);
   if (!Number.isFinite(hr)) return 'All Hours';
@@ -53,6 +58,7 @@ function formatHourLabel(h) {
   const h12 = hr % 12 === 0 ? 12 : hr % 12;
   return `${String(hr).padStart(2, '0')}:00 (${h12} ${suffix})`;
 }
+
 export default function App() {
   const [h3Grid, setH3Grid] = useState({ fileName: '', fields: [], rows: [] });
   const [footfall, setFootfall] = useState({ fileName: '', fields: [], rows: [] });
@@ -78,6 +84,7 @@ export default function App() {
   const [hoveredArc, setHoveredArc] = useState(null);
   const [hoveredStoreNode, setHoveredStoreNode] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+
   useEffect(() => {
     const autoLoad = async (url, fileName, setter) => {
       try {
@@ -95,6 +102,7 @@ export default function App() {
     autoLoad('/fct_store_footfall.csv', 'fct_store_footfall.csv', setFootfall);
     autoLoad('/fct_store_cannibalization.csv', 'fct_store_cannibalization.csv', setCannibalization);
   }, []);
+
   useEffect(() => {
     if (!isPlaying) return;
     if (activeTab === 'cannibalization') {
@@ -107,6 +115,7 @@ export default function App() {
     }, playbackSpeedMs);
     return () => clearInterval(timer);
   }, [isPlaying, playbackSpeedMs, activeTab]);
+
   const handleFileUpload = (event, targetDataset) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -143,9 +152,11 @@ export default function App() {
     };
     reader.readAsText(file);
   };
+
   const currentData =
     activeTab === 'h3' ? h3Grid : activeTab === 'footfall' ? footfall : cannibalization;
   const hasData = currentData.rows.length > 0;
+
   const storeCol = useMemo(
     () =>
       currentData.fields.find((f) =>
@@ -153,14 +164,17 @@ export default function App() {
       ),
     [currentData.fields]
   );
+
   const periodCol = useMemo(
     () => currentData.fields.find((f) => /^time_period_label$/i.test(f.trim())),
     [currentData.fields]
   );
+
   const hourCol = useMemo(
     () => currentData.fields.find((f) => /^(hour_of_day|visit_hour)$/i.test(f.trim())),
     [currentData.fields]
   );
+
   const storeOptions = useMemo(() => {
     if (!storeCol) return [];
     const set = new Set();
@@ -171,6 +185,7 @@ export default function App() {
     }
     return Array.from(set).sort();
   }, [currentData.rows, storeCol]);
+
   const hourlyProfile = useMemo(() => {
     const buckets = Array.from({ length: 24 }, (_, hr) => ({
       hour: hr,
@@ -194,6 +209,7 @@ export default function App() {
     }
     return buckets;
   }, [currentData.rows, hourCol, activeTab, storeCol, selectedStore]);
+
   const targetStoreOptions = useMemo(() => {
     const set = new Set();
     for (const r of cannibalization.rows) {
@@ -202,6 +218,7 @@ export default function App() {
     }
     return Array.from(set).sort();
   }, [cannibalization.rows]);
+
   const proposedStoreNames = useMemo(() => {
     const explicit = targetStoreOptions.filter((name) => /proposed|new/i.test(name));
     if (explicit.length > 0) return new Set(explicit);
@@ -214,6 +231,7 @@ export default function App() {
     const sorted = Array.from(inflow.entries()).sort((a, b) => b[1] - a[1]);
     return new Set(sorted.slice(0, 1).map(([name]) => name));
   }, [cannibalization.rows, targetStoreOptions]);
+
   const filteredRows = useMemo(() => {
     return currentData.rows.filter((r) => {
       if (activeTab === 'cannibalization') {
@@ -275,6 +293,7 @@ export default function App() {
     proposedStoreNames,
     trafficShiftMultiplier,
   ]);
+
   const storeFootfallBubbles = useMemo(() => {
     if (activeTab !== 'footfall' || filteredRows.length === 0) return [];
     const byStore = new Map();
@@ -323,6 +342,7 @@ export default function App() {
       ratio: s.visitors / maxVis,
     }));
   }, [activeTab, filteredRows]);
+
   const aggregatedHexCells = useMemo(() => {
     if (activeTab !== 'h3' || filteredRows.length === 0) return [];
     const byHex = new Map();
@@ -369,6 +389,7 @@ export default function App() {
       area: c.area,
     }));
   }, [activeTab, filteredRows]);
+
   const projectedHexTowers = useMemo(() => {
     if (aggregatedHexCells.length === 0) return [];
     let minLat = Infinity,
@@ -425,6 +446,7 @@ export default function App() {
       })
       .sort((a, b) => a.depth - b.depth);
   }, [aggregatedHexCells, enable3d, elevationScale, pitchAngle, yawAngle, colorMetric]);
+
   const projectedArcData = useMemo(() => {
     if (activeTab !== 'cannibalization' || cannibalization.rows.length === 0) {
       return { nodes: [], arcs: [] };
@@ -564,6 +586,7 @@ export default function App() {
     trafficShiftMultiplier,
     proposedStoreNames,
   ]);
+
   const kpis = useMemo(() => {
     const visitors = sumColumn(filteredRows, currentData.fields, [
       /^unique_visitors$/i,
@@ -609,6 +632,7 @@ export default function App() {
     }
     return { visitors, pings, dist, overlap, highRiskPairs, topStore };
   }, [filteredRows, currentData.fields, trafficShiftMultiplier, activeTab]);
+
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setIsPlaying(false);
@@ -618,12 +642,14 @@ export default function App() {
     setHoveredArc(null);
     setHoveredStoreNode(null);
   };
+
   const applyPreset = (mode, hr = activeHour) => {
     setIsPlaying(false);
     setSelectedPeriod('ALL');
     setTimeMode(mode);
     if (mode === 'SINGLE_HOUR') setActiveHour(hr);
   };
+
   const handleExportKeplerConfig = () => {
     const hourRange =
       timeMode === 'MORNING'
@@ -656,7 +682,7 @@ export default function App() {
                       visConfig: {
                         opacity: 0.9,
                         thickness: 3.5,
-                        targetColor: [239, 68, 68],
+                        targetColor: [225, 29, 72],
                       },
                     },
                     visualChannels: {
@@ -737,10 +763,12 @@ export default function App() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
   const maxHourlyVisitors = useMemo(
     () => Math.max(1, ...hourlyProfile.map((b) => b.visitors)),
     [hourlyProfile]
   );
+
   const activeWindowLabel =
     timeMode === 'MORNING'
       ? 'Morning Commute (07:00 - 10:59 AM)'
@@ -749,12 +777,20 @@ export default function App() {
       : timeMode === 'SINGLE_HOUR'
       ? formatHourLabel(activeHour)
       : 'Full 24-Hour Cycle (00:00 - 23:00)';
+
+  const cardStyle = {
+    background: '#ffffff',
+    border: '1px solid #e2e8f0',
+    borderRadius: '12px',
+    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+  };
+
   return (
     <div
       style={{
         minHeight: '100vh',
-        background: '#0f172a',
-        color: '#f8fafc',
+        background: '#f8fafc',
+        color: '#0f172a',
         fontFamily: 'system-ui, -apple-system, sans-serif',
         display: 'flex',
         flexDirection: 'column',
@@ -763,8 +799,8 @@ export default function App() {
       <header
         style={{
           padding: '14px 24px',
-          background: '#1e293b',
-          borderBottom: '1px solid #334155',
+          background: '#ffffff',
+          borderBottom: '1px solid #e2e8f0',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -773,21 +809,22 @@ export default function App() {
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
+          <h1 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
             GeoPulse Hyper - 24-Hour Spatial Mobility &amp; Cannibalization Explorer
           </h1>
-          <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
+          <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
             {hasData ? (
               <>
-                Active Dataset: <strong style={{ color: '#38bdf8' }}>{currentData.fileName}</strong>
+                Active Dataset:{' '}
+                <strong style={{ color: '#2563eb' }}>{currentData.fileName}</strong>
                 {activeTab !== 'cannibalization' && (
-                  <span style={{ marginLeft: '10px', color: '#fbbf24' }}>
-                    • Window: <strong>{activeWindowLabel}</strong>
+                  <span style={{ marginLeft: '10px', color: '#b45309' }}>
+                    - Window: <strong>{activeWindowLabel}</strong>
                   </span>
                 )}
                 {activeTab === 'cannibalization' && (
-                  <span style={{ marginLeft: '10px', color: '#f472b6' }}>
-                    • 3D Origin-Destination Flow ({filteredRows.length} active store pairs)
+                  <span style={{ marginLeft: '10px', color: '#7c3aed' }}>
+                    - 3D Origin-Destination Flow ({filteredRows.length} active store pairs)
                   </span>
                 )}
               </>
@@ -796,14 +833,15 @@ export default function App() {
             )}
           </div>
         </div>
+
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
           <label
             style={{
               padding: '7px 11px',
-              borderRadius: '6px',
-              border: '1px solid #0284c7',
-              background: '#0c4a6e',
-              color: '#e0f2fe',
+              borderRadius: '8px',
+              border: '1px solid #bfdbfe',
+              background: '#eff6ff',
+              color: '#1d4ed8',
               fontSize: '12px',
               fontWeight: 600,
               cursor: 'pointer',
@@ -820,10 +858,10 @@ export default function App() {
           <label
             style={{
               padding: '7px 11px',
-              borderRadius: '6px',
-              border: '1px solid #10b981',
-              background: '#064e3b',
-              color: '#d1fae5',
+              borderRadius: '8px',
+              border: '1px solid #a7f3d0',
+              background: '#ecfdf5',
+              color: '#047857',
               fontSize: '12px',
               fontWeight: 600,
               cursor: 'pointer',
@@ -840,10 +878,10 @@ export default function App() {
           <label
             style={{
               padding: '7px 11px',
-              borderRadius: '6px',
-              border: '1px solid #7c3aed',
-              background: '#3b0764',
-              color: '#f3e8ff',
+              borderRadius: '8px',
+              border: '1px solid #ddd6fe',
+              background: '#f5f3ff',
+              color: '#6d28d9',
               fontSize: '12px',
               fontWeight: 600,
               cursor: 'pointer',
@@ -857,1186 +895,856 @@ export default function App() {
               style={{ display: 'none' }}
             />
           </label>
-          {storeOptions.length > 0 && (
-            <select
-              value={selectedStore}
-              onChange={(e) => setSelectedStore(e.target.value)}
-              style={{
-                padding: '7px 10px',
-                borderRadius: '6px',
-                border: '1px solid #475569',
-                background: '#0f172a',
-                color: '#f8fafc',
-                fontSize: '12px',
-              }}
-            >
-              <option value="ALL">All Stores ({storeOptions.length})</option>
-              {storeOptions.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            onClick={() => handleTabChange('footfall')}
+
+          <div
             style={{
-              padding: '7px 13px',
-              borderRadius: '6px',
-              border: '1px solid #475569',
-              cursor: 'pointer',
-              background: activeTab === 'footfall' ? '#0284c7' : '#0f172a',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '12px',
+              display: 'flex',
+              background: '#f1f5f9',
+              borderRadius: '8px',
+              padding: '3px',
+              border: '1px solid #e2e8f0',
             }}
           >
-            24h Footfall Timeline ({footfall.rows.length})
-          </button>
-          <button
-            onClick={() => handleTabChange('h3')}
-            style={{
-              padding: '7px 13px',
-              borderRadius: '6px',
-              border: '1px solid #475569',
-              cursor: 'pointer',
-              background: activeTab === 'h3' ? '#059669' : '#0f172a',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '12px',
-            }}
-          >
-            3D H3 Grid ({h3Grid.rows.length})
-          </button>
-          <button
-            onClick={() => handleTabChange('cannibalization')}
-            style={{
-              padding: '7px 13px',
-              borderRadius: '6px',
-              border: '1px solid #475569',
-              cursor: 'pointer',
-              background: activeTab === 'cannibalization' ? '#7c3aed' : '#0f172a',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '12px',
-            }}
-          >
-            3D Cannibalization Arcs ({cannibalization.rows.length})
-          </button>
+            {[
+              { id: 'footfall', label: `24h Footfall Timeline (${footfall.rows.length})` },
+              { id: 'h3', label: `3D H3 Grid (${h3Grid.rows.length})` },
+              { id: 'cannibalization', label: `3D Cannibalization Arcs (${cannibalization.rows.length})` },
+            ].map((t) => {
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleTabChange(t.id)}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    background: active ? '#0f172a' : 'transparent',
+                    color: active ? '#ffffff' : '#475569',
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
+
       {errorMsg && (
         <div
           style={{
-            margin: '14px 24px 0',
-            padding: '12px 16px',
-            background: '#450a0a',
-            border: '1px solid #ef4444',
+            margin: '12px 24px 0',
+            padding: '10px 14px',
             borderRadius: '8px',
-            color: '#fecaca',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
             fontSize: '13px',
           }}
         >
           {errorMsg}
         </div>
       )}
-      {!hasData ? (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-          }}
-        >
-          <div
+
+      {/* Filter & Controls Bar */}
+      <div
+        style={{
+          margin: '14px 24px 0',
+          padding: '12px 16px',
+          ...cardStyle,
+          display: 'flex',
+          gap: '12px',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+      >
+        {storeOptions.length > 0 && (
+          <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+            Store:
+            <select
+              value={selectedStore}
+              onChange={(e) => setSelectedStore(e.target.value)}
+              style={{
+                background: '#ffffff',
+                color: '#0f172a',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px',
+                padding: '5px 8px',
+                fontSize: '12px',
+              }}
+            >
+              <option value="ALL">All Stores ({storeOptions.length})</option>
+              {storeOptions.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {activeTab !== 'cannibalization' && periodCol && (
+          <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+            Period:
+            <select
+              value={selectedPeriod}
+              onChange={(e) => {
+                setSelectedPeriod(e.target.value);
+                setTimeMode('ALL');
+                setIsPlaying(false);
+              }}
+              style={{
+                background: '#ffffff',
+                color: '#0f172a',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px',
+                padding: '5px 8px',
+                fontSize: '12px',
+              }}
+            >
+              <option value="ALL">All Periods</option>
+              <option value="Morning">Morning</option>
+              <option value="Afternoon">Afternoon</option>
+              <option value="Evening">Evening</option>
+              <option value="Night">Night</option>
+            </select>
+          </label>
+        )}
+
+        {activeTab !== 'cannibalization' && (
+          <>
+            <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '5px', alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={enable3d}
+                onChange={(e) => setEnable3d(e.target.checked)}
+              />
+              3D Extrusion
+            </label>
+            <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+              Height: <strong>{elevationScale.toFixed(1)}x</strong>
+              <input
+                type="range"
+                min="0.4"
+                max="2.5"
+                step="0.1"
+                value={elevationScale}
+                onChange={(e) => setElevationScale(Number(e.target.value))}
+              />
+            </label>
+            <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+              Color By:
+              <select
+                value={colorMetric}
+                onChange={(e) => setColorMetric(e.target.value)}
+                style={{
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '4px 8px',
+                  fontSize: '12px',
+                }}
+              >
+                <option value="total_pings">Total Pings</option>
+                <option value="unique_visitors">Unique Visitors</option>
+              </select>
+            </label>
+          </>
+        )}
+
+        {activeTab === 'cannibalization' && (
+          <>
+            <label style={{ fontSize: '12px', color: '#be123c', fontWeight: 600, display: 'flex', gap: '5px', alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={highOverlapOnly}
+                onChange={(e) => setHighOverlapOnly(e.target.checked)}
+              />
+              High Overlap (&gt;25%)
+            </label>
+            <label style={{ fontSize: '12px', color: '#6d28d9', fontWeight: 600, display: 'flex', gap: '5px', alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={newStoreImpactMode}
+                onChange={(e) => setNewStoreImpactMode(e.target.checked)}
+              />
+              New Store Impact Mode
+            </label>
+            {newStoreImpactMode && targetStoreOptions.length > 0 && (
+              <select
+                value={impactTargetStore}
+                onChange={(e) => setImpactTargetStore(e.target.value)}
+                style={{
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '4px 8px',
+                  fontSize: '12px',
+                }}
+              >
+                <option value="ALL">Proposed / Top Target</option>
+                {targetStoreOptions.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            )}
+            <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+              Arc Height: <strong>{arcHeightScale.toFixed(1)}x</strong>
+              <input
+                type="range"
+                min="0.5"
+                max="2.5"
+                step="0.1"
+                value={arcHeightScale}
+                onChange={(e) => setArcHeightScale(Number(e.target.value))}
+              />
+            </label>
+            <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+              Traffic Shift: <strong>{trafficShiftMultiplier.toFixed(1)}x</strong>
+              <input
+                type="range"
+                min="0.5"
+                max="2.0"
+                step="0.1"
+                value={trafficShiftMultiplier}
+                onChange={(e) => setTrafficShiftMultiplier(Number(e.target.value))}
+              />
+            </label>
+          </>
+        )}
+
+        <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+          Pitch: <strong>{pitchAngle}°</strong>
+          <input
+            type="range"
+            min="15"
+            max="75"
+            value={pitchAngle}
+            onChange={(e) => setPitchAngle(Number(e.target.value))}
+          />
+        </label>
+        <label style={{ fontSize: '12px', color: '#475569', display: 'flex', gap: '6px', alignItems: 'center' }}>
+          Yaw: <strong>{yawAngle}°</strong>
+          <input
+            type="range"
+            min="-60"
+            max="60"
+            value={yawAngle}
+            onChange={(e) => setYawAngle(Number(e.target.value))}
+          />
+        </label>
+
+        {hasData && (
+          <button
+            type="button"
+            onClick={handleExportKeplerConfig}
             style={{
-              maxWidth: '520px',
-              width: '100%',
-              background: '#1e293b',
-              border: '2px dashed #475569',
-              borderRadius: '14px',
-              padding: '36px 28px',
-              textAlign: 'center',
+              marginLeft: 'auto',
+              padding: '6px 12px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#f8fafc',
+              color: '#0f172a',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
             }}
           >
-            <h2 style={{ margin: '0 0 8px', fontSize: '20px' }}>Load Snowflake Mart CSV</h2>
-            <p style={{ margin: '0 0 22px', fontSize: '13px', color: '#94a3b8', lineHeight: 1.5 }}>
-              Upload <code>fct_store_footfall.csv</code>, <code>fct_store_h3_grid.csv</code>, or{' '}
-              <code>fct_store_cannibalization.csv</code> to explore 24h footfall &amp; 3D layers.
-            </p>
-            <label
+            Export Kepler Timeline JSON
+          </button>
+        )}
+      </div>
+
+      {/* 24-Hour Animated Timeline Scrubber */}
+      {activeTab !== 'cannibalization' && (
+        <div
+          style={{
+            margin: '12px 24px 0',
+            padding: '12px 16px',
+            ...cardStyle,
+          }}
+        >
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <button
+              type="button"
+              onClick={() => setIsPlaying((p) => !p)}
               style={{
-                display: 'inline-block',
-                padding: '10px 20px',
+                padding: '6px 12px',
                 borderRadius: '8px',
-                background: '#0284c7',
+                border: 'none',
+                background: isPlaying ? '#d97706' : '#16a34a',
                 color: '#ffffff',
-                fontWeight: 600,
-                fontSize: '14px',
+                fontSize: '12px',
+                fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
-              Choose CSV File
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => handleFileUpload(e, activeTab)}
-                style={{ display: 'none' }}
-              />
-            </label>
-          </div>
-        </div>
-      ) : (
-        <>
-          {activeTab !== 'cannibalization' && hourCol && (
-            <section
+              {isPlaying ? 'Pause' : 'Play 24h Timeline'}
+            </button>
+
+            <select
+              value={playbackSpeedMs}
+              onChange={(e) => setPlaybackSpeedMs(Number(e.target.value))}
               style={{
-                margin: '14px 24px 0',
-                background: 'linear-gradient(135deg, #1e293b 0%, #172554 100%)',
-                border: '1px solid #3b82f6',
-                borderRadius: '10px',
-                padding: '14px 18px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
+                background: '#ffffff',
+                color: '#0f172a',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px',
+                padding: '5px 8px',
+                fontSize: '12px',
               }}
             >
-              <div
+              <option value={1200}>Speed: 0.75x</option>
+              <option value={900}>Speed: 1x</option>
+              <option value={450}>Speed: 2x</option>
+              <option value={220}>Speed: 4x</option>
+            </select>
+
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>
+              {activeWindowLabel}
+            </span>
+
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => applyPreset('ALL')}
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '10px',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  background: timeMode === 'ALL' ? '#0f172a' : '#f8fafc',
+                  color: timeMode === 'ALL' ? '#ffffff' : '#334155',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => {
-                      if (!isPlaying && timeMode !== 'SINGLE_HOUR') {
-                        setTimeMode('SINGLE_HOUR');
-                      }
-                      setIsPlaying((p) => !p);
-                    }}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      background: isPlaying ? '#ef4444' : '#10b981',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: '12px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {isPlaying ? 'Pause 24h Playback' : 'Play 24h Timeline'}
-                  </button>
-                  <select
-                    value={playbackSpeedMs}
-                    onChange={(e) => setPlaybackSpeedMs(Number(e.target.value))}
-                    style={{
-                      padding: '6px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #475569',
-                      background: '#0f172a',
-                      color: '#e2e8f0',
-                      fontSize: '11px',
-                    }}
-                  >
-                    <option value={1200}>Speed: 0.75x</option>
-                    <option value={900}>Speed: 1x</option>
-                    <option value={450}>Speed: 2x Fast</option>
-                  </select>
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#38bdf8' }}>
-                    {activeWindowLabel}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => applyPreset('ALL')}
-                    style={{
-                      padding: '6px 11px',
-                      borderRadius: '6px',
-                      border: '1px solid #475569',
-                      background: timeMode === 'ALL' ? '#334155' : '#0f172a',
-                      color: '#f8fafc',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Full 24h
-                  </button>
-                  <button
-                    onClick={() => applyPreset('MORNING')}
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: '6px',
-                      border: '1px solid #f59e0b',
-                      background: timeMode === 'MORNING' ? '#d97706' : '#0f172a',
-                      color: '#fff',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Morning Commute (7-10 AM)
-                  </button>
-                  <button
-                    onClick={() => applyPreset('EVENING')}
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: '6px',
-                      border: '1px solid #ec4899',
-                      background: timeMode === 'EVENING' ? '#db2777' : '#0f172a',
-                      color: '#fff',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Evening Rush (5-8 PM)
-                  </button>
-                  <button
-                    onClick={handleExportKeplerConfig}
-                    style={{
-                      padding: '6px 11px',
-                      borderRadius: '6px',
-                      border: '1px solid #38bdf8',
-                      background: '#0f172a',
-                      color: '#38bdf8',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Export Kepler Timeline JSON
-                  </button>
-                </div>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(24, 1fr)',
-                    gap: '3px',
-                    alignItems: 'end',
-                    height: '44px',
-                    padding: '4px 6px 0',
-                    background: '#0f172a',
-                    borderRadius: '6px',
-                  }}
-                >
-                  {hourlyProfile.map((b) => {
-                    const isHighlighted =
-                      timeMode === 'ALL' ||
-                      (timeMode === 'MORNING' && b.hour >= 7 && b.hour <= 10) ||
-                      (timeMode === 'EVENING' && b.hour >= 17 && b.hour <= 20) ||
-                      (timeMode === 'SINGLE_HOUR' && b.hour === activeHour);
-                    const barColor =
-                      timeMode === 'MORNING' && isHighlighted
-                        ? '#f59e0b'
-                        : timeMode === 'EVENING' && isHighlighted
-                        ? '#ec4899'
-                        : isHighlighted
-                        ? '#38bdf8'
-                        : '#334155';
-                    const heightPct = Math.max(12, Math.round((b.visitors / maxHourlyVisitors) * 100));
-                    return (
-                      <div
-                        key={b.hour}
-                        title={`${formatHourLabel(b.hour)} - ${b.visitors.toLocaleString()} visitors`}
-                        onClick={() => applyPreset('SINGLE_HOUR', b.hour)}
-                        style={{
-                          height: `${heightPct}%`,
-                          background: barColor,
-                          borderRadius: '2px 2px 0 0',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="23"
-                  step="1"
-                  value={activeHour}
-                  onChange={(e) => applyPreset('SINGLE_HOUR', Number(e.target.value))}
-                  style={{ width: '100%', accentColor: '#38bdf8', cursor: 'pointer' }}
-                />
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: '10px',
-                    color: '#94a3b8',
-                  }}
-                >
-                  <span>00:00</span>
-                  <span>04:00</span>
-                  <span style={{ color: '#fbbf24', fontWeight: 600 }}>08:00 (Morning Peak)</span>
-                  <span>12:00</span>
-                  <span>16:00</span>
-                  <span style={{ color: '#f472b6', fontWeight: 600 }}>19:00 (Evening Rush)</span>
-                  <span>23:00</span>
-                </div>
-              </div>
-            </section>
-          )}
+                Full 24h
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset('MORNING')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #fcd34d',
+                  background: timeMode === 'MORNING' ? '#d97706' : '#fffbeb',
+                  color: timeMode === 'MORNING' ? '#ffffff' : '#92400e',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Morning Commute (7-10 AM)
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset('EVENING')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #c4b5fd',
+                  background: timeMode === 'EVENING' ? '#7c3aed' : '#f5f3ff',
+                  color: timeMode === 'EVENING' ? '#ffffff' : '#5b21b6',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Evening Rush (5-8 PM)
+              </button>
+            </div>
+          </div>
+
           <div
             style={{
-              padding: '14px 24px 0',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
-              gap: '12px',
+              gridTemplateColumns: 'repeat(24, minmax(0, 1fr))',
+              gap: '4px',
+              alignItems: 'end',
+              height: '44px',
+              marginBottom: '6px',
             }}
           >
-            <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-              <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                {activeTab === 'h3'
-                  ? 'ACTIVE H3 HEX CELLS'
-                  : activeTab === 'cannibalization'
-                  ? 'ACTIVE STORE PAIRS'
-                  : 'ACTIVE HOUR-STORE SLICES'}
-              </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px' }}>
-                {(activeTab === 'h3'
-                  ? projectedHexTowers.length
-                  : filteredRows.length
-                ).toLocaleString()}
+            {hourlyProfile.map((b) => {
+              const pct = Math.max(10, Math.round((b.visitors / maxHourlyVisitors) * 100));
+              const isSelected = timeMode === 'SINGLE_HOUR' && activeHour === b.hour;
+              const isMorning = b.hour >= 7 && b.hour <= 10;
+              const isEvening = b.hour >= 17 && b.hour <= 20;
+              const barColor = isSelected
+                ? '#2563eb'
+                : isMorning
+                ? '#f59e0b'
+                : isEvening
+                ? '#8b5cf6'
+                : '#93c5fd';
+              return (
+                <button
+                  key={b.hour}
+                  type="button"
+                  title={`${formatHourLabel(b.hour)}: ${b.visitors.toLocaleString()} visitors`}
+                  onClick={() => applyPreset('SINGLE_HOUR', b.hour)}
+                  style={{
+                    height: `${pct}%`,
+                    width: '100%',
+                    border: 'none',
+                    borderRadius: '4px 4px 0 0',
+                    background: barColor,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                />
+              );
+            })}
+          </div>
+
+          <input
+            type="range"
+            min="0"
+            max="23"
+            value={activeHour}
+            onChange={(e) => applyPreset('SINGLE_HOUR', Number(e.target.value))}
+            style={{ width: '100%', cursor: 'pointer', accentColor: '#2563eb' }}
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+            <span>00:00</span>
+            <span>04:00</span>
+            <span style={{ color: '#b45309', fontWeight: 600 }}>08:00 (Morning Peak)</span>
+            <span>12:00</span>
+            <span>16:00</span>
+            <span style={{ color: '#6d28d9', fontWeight: 600 }}>19:00 (Evening Rush)</span>
+            <span>23:00</span>
+          </div>
+        </div>
+      )}
+
+      {/* KPI Summary Cards */}
+      <div
+        style={{
+          margin: '12px 24px 0',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+          gap: '12px',
+        }}
+      >
+        <div style={{ ...cardStyle, padding: '12px 14px' }}>
+          <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+            {activeTab === 'cannibalization' ? 'Active Store Pairs' : 'Active Hour-Store Slices'}
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '4px', color: '#0f172a' }}>
+            {filteredRows.length.toLocaleString()}
+          </div>
+        </div>
+
+        {kpis.visitors && (
+          <div style={{ ...cardStyle, padding: '12px 14px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+              Unique Visitors
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, color: '#2563eb', marginTop: '4px' }}>
+              {Math.round(kpis.visitors.sum).toLocaleString()}
+            </div>
+          </div>
+        )}
+
+        {kpis.pings && (
+          <div style={{ ...cardStyle, padding: '12px 14px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+              {activeTab === 'cannibalization' ? 'Shared Devices' : 'Total GPS Pings'}
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, color: '#059669', marginTop: '4px' }}>
+              {Math.round(kpis.pings.sum).toLocaleString()}
+            </div>
+          </div>
+        )}
+
+        {kpis.dist && (
+          <div style={{ ...cardStyle, padding: '12px 14px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+              {activeTab === 'cannibalization' ? 'Avg Inter-Store Dist (M)' : 'Avg Catchment Dist (M)'}
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, color: '#d97706', marginTop: '4px' }}>
+              {kpis.dist.avg.toFixed(1)}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'cannibalization' && kpis.overlap && (
+          <div style={{ ...cardStyle, padding: '12px 14px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+              Avg Cannibalization Rate
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, color: '#e11d48', marginTop: '4px' }}>
+              {(kpis.overlap.avg * trafficShiftMultiplier).toFixed(1)}%
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'cannibalization' && (
+          <div style={{ ...cardStyle, padding: '12px 14px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+              High Overlap Pairs (&gt;25%)
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, color: '#7c3aed', marginTop: '4px' }}>
+              {kpis.highRiskPairs}
+            </div>
+          </div>
+        )}
+
+        {kpis.topStore && (
+          <div style={{ ...cardStyle, padding: '12px 14px', borderColor: '#a7f3d0' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
+              Top Performing Store
+            </div>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a', marginTop: '4px' }}>
+              {kpis.topStore.name}
+            </div>
+            <div style={{ fontSize: '13px', color: '#047857', fontWeight: 600 }}>
+              ({kpis.topStore.visitors.toLocaleString()})
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Spatial Canvas + Data Preview */}
+      <div
+        style={{
+          margin: '14px 24px 24px',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1.35fr) minmax(0, 1fr)',
+          gap: '16px',
+          alignItems: 'start',
+        }}
+      >
+        <div style={{ ...cardStyle, padding: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+                {activeTab === 'cannibalization'
+                  ? '3D Store-to-Store Cannibalization Arcs'
+                  : activeTab === 'h3'
+                  ? '3D H3 Hexagon Catchment Grid (Resolution 9)'
+                  : `Live Store Footfall Pulse Map (${activeWindowLabel})`}
+              </h2>
+              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                {activeTab === 'cannibalization'
+                  ? 'Arc height & thickness scale with cannibalization rate and shared devices; hover any arc for details.'
+                  : activeTab === 'h3'
+                  ? 'Extruded 3D H3 tower height reflects unique visitors; hover any hexagon for exact metrics.'
+                  : (
+                    <>
+                      Circle radius &amp; glow scale with hourly{' '}
+                      <code style={{ background: '#f1f5f9', color: '#0f172a', padding: '1px 6px', borderRadius: '4px' }}>
+                        unique_visitors
+                      </code>
+                      ; hover a store marker for details.
+                    </>
+                  )}
               </div>
             </div>
-            {kpis.visitors && (
-              <div style={{ background: '#1e293b', border: '1px solid #0284c7', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#7dd3fc' }}>UNIQUE VISITORS</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#38bdf8', marginTop: '4px' }}>
-                  {Math.round(kpis.visitors.sum).toLocaleString()}
-                </div>
-              </div>
-            )}
-            {activeTab === 'cannibalization' && (
-              <div style={{ background: '#1e293b', border: '1px solid #ef4444', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#fca5a5' }}>HIGH OVERLAP PAIRS (&gt;25%)</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#ef4444', marginTop: '4px' }}>
-                  {kpis.highRiskPairs}
-                </div>
-              </div>
-            )}
-            {kpis.overlap && (
-              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#94a3b8' }}>AVG CANNIBALIZATION %</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#f472b6', marginTop: '4px' }}>
-                  {(kpis.overlap.avg * (activeTab === 'cannibalization' ? trafficShiftMultiplier : 1)).toFixed(2)}%
-                </div>
-              </div>
-            )}
-            {kpis.pings && (
-              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                  {activeTab === 'cannibalization' ? 'SHARED UNIQUE DEVICES' : 'TOTAL GPS PINGS'}
-                </div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#34d399', marginTop: '4px' }}>
-                  {Math.round(
-                    kpis.pings.sum * (activeTab === 'cannibalization' ? trafficShiftMultiplier : 1)
-                  ).toLocaleString()}
-                </div>
-              </div>
-            )}
-            {kpis.dist && (
-              <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                  {activeTab === 'cannibalization' ? 'AVG INTER-STORE DIST (M)' : 'AVG CATCHMENT DIST (M)'}
-                </div>
-                <div style={{ fontSize: '20px', fontWeight: 700, color: '#fbbf24', marginTop: '4px' }}>
-                  {kpis.dist.avg.toFixed(1)}
-                </div>
-              </div>
-            )}
-            {kpis.topStore && (
-              <div style={{ background: '#1e293b', border: '1px solid #10b981', borderRadius: '8px', padding: '12px 14px' }}>
-                <div style={{ fontSize: '11px', color: '#6ee7b7' }}>TOP PERFORMING STORE</div>
-                <div style={{ fontSize: '14px', fontWeight: 700, color: '#ecfdf5', marginTop: '4px' }}>
-                  {kpis.topStore.name} ({Math.round(kpis.topStore.visitors).toLocaleString()})
-                </div>
-              </div>
-            )}
           </div>
-          <main
-            style={{
-              padding: '16px 24px 24px',
-              display: 'grid',
-              gridTemplateColumns: 'minmax(380px, 1.35fr) minmax(320px, 1fr)',
-              gap: '20px',
-              flex: 1,
-            }}
-          >
-            <section
+
+          {!hasData ? (
+            <div
               style={{
-                background: '#1e293b',
-                border: '1px solid #334155',
+                height: '340px',
                 borderRadius: '10px',
-                padding: '16px',
+                border: '1px dashed #cbd5e1',
+                background: '#f8fafc',
                 display: 'flex',
-                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#64748b',
+                fontSize: '13px',
+                padding: '20px',
+                textAlign: 'center',
               }}
             >
-              {activeTab === 'footfall' ? (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: '10px',
-                    }}
-                  >
-                    <div>
-                      <span style={{ fontWeight: 700, fontSize: '14px' }}>
-                        Live Store Footfall Pulse Map ({activeWindowLabel})
-                      </span>
-                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                        Circle radius &amp; glow dynamically scale with hourly{' '}
-                        <code>unique_visitors</code>
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    {storeFootfallBubbles.length > 0 ? (
-                      <svg
-                        viewBox="0 0 680 410"
-                        style={{
-                          width: '100%',
-                          height: '380px',
-                          background: 'radial-gradient(circle at 50% 48%, #0f2942 0%, #070d19 100%)',
-                          borderRadius: '8px',
-                          border: '1px solid #334155',
-                        }}
-                      >
-                        <g stroke="#1e293b" strokeWidth="1" opacity="0.7">
-                          <line x1="60" y1="205" x2="620" y2="205" />
-                          <line x1="340" y1="45" x2="340" y2="375" />
-                          <circle cx="340" cy="205" r="145" fill="none" />
-                          <circle cx="340" cy="205" r="85" fill="none" />
-                        </g>
-                        {storeFootfallBubbles.map((st) => {
-                          const isHovered = hoveredStoreNode?.name === st.name;
-                          const color =
-                            timeMode === 'MORNING'
-                              ? '#f59e0b'
-                              : timeMode === 'EVENING'
-                              ? '#ec4899'
-                              : '#38bdf8';
-                          return (
-                            <g
-                              key={st.name}
-                              style={{ cursor: 'pointer' }}
-                              onMouseEnter={() => setHoveredStoreNode(st)}
-                              onMouseLeave={() => setHoveredStoreNode(null)}
-                            >
-                              <circle
-                                cx={st.sx}
-                                cy={st.sy}
-                                r={st.radius + 10}
-                                fill={color}
-                                fillOpacity="0.16"
-                              />
-                              <circle
-                                cx={st.sx}
-                                cy={st.sy}
-                                r={st.radius}
-                                fill={color}
-                                fillOpacity={isHovered ? 0.92 : 0.72}
-                                stroke="#f8fafc"
-                                strokeWidth={isHovered ? 2.5 : 1.2}
-                              />
-                              <text
-                                x={st.sx}
-                                y={st.sy + 4}
-                                textAnchor="middle"
-                                fill="#ffffff"
-                                fontSize="12"
-                                fontWeight="700"
-                              >
-                                {Math.round(st.visitors)}
-                              </text>
-                              <text
-                                x={st.sx}
-                                y={st.sy + st.radius + 15}
-                                textAnchor="middle"
-                                fill="#cbd5e1"
-                                fontSize="10.5"
-                                fontWeight="600"
-                              >
-                                {st.name.replace(/^GeoPulse Coffee - /i, '')}
-                              </text>
-                            </g>
-                          );
-                        })}
-                      </svg>
-                    ) : (
-                      <div
-                        style={{
-                          height: '380px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: '#0b1120',
-                          borderRadius: '8px',
-                          color: '#94a3b8',
-                          fontSize: '13px',
-                        }}
-                      >
-                        No footfall records in this selected hour/store filter.
-                      </div>
-                    )}
-                    {hoveredStoreNode && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '12px',
-                          left: '12px',
-                          background: 'rgba(15, 23, 42, 0.94)',
-                          border: '1px solid #38bdf8',
-                          borderRadius: '8px',
-                          padding: '10px 12px',
-                          fontSize: '12px',
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '4px' }}>
-                          {hoveredStoreNode.name}
-                        </div>
-                        <div>
-                          Unique Visitors: <strong>{Math.round(hoveredStoreNode.visitors)}</strong>
-                        </div>
-                        <div>
-                          Total Pings: <strong>{Math.round(hoveredStoreNode.pings)}</strong>
-                        </div>
-                        <div>
-                          Avg Catchment Distance:{' '}
-                          <strong>{hoveredStoreNode.avgDist.toFixed(1)} m</strong>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : activeTab === 'cannibalization' ? (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '8px',
-                      marginBottom: '10px',
-                    }}
-                  >
-                    <div>
-                      <span style={{ fontWeight: 700, fontSize: '14px' }}>
-                        3D Cannibalization Arc Layer &amp; Store Scenario Simulator
-                      </span>
-                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                        Store A (<code>source</code>) -&gt; Store B (<code>target</code>) cross-store visitor flow
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                      <button
-                        onClick={() => setHighOverlapOnly((v) => !v)}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid #ef4444',
-                          background: highOverlapOnly ? '#dc2626' : '#0f172a',
-                          color: '#fff',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {highOverlapOnly ? 'High Overlap (>25%) ON' : 'Filter High Overlap (>25%)'}
-                      </button>
-                      <button
-                        onClick={() => setNewStoreImpactMode((v) => !v)}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid #a855f7',
-                          background: newStoreImpactMode ? '#7c3aed' : '#0f172a',
-                          color: '#fff',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {newStoreImpactMode ? 'New Store Impact ON' : 'New Store Impact Filter'}
-                      </button>
-                      <button
-                        onClick={handleExportKeplerConfig}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid #475569',
-                          background: '#0f172a',
-                          color: '#38bdf8',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Export Kepler Arc JSON
-                      </button>
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                      gap: '10px',
-                      background: '#0f172a',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      marginBottom: '10px',
-                      fontSize: '11px',
-                      color: '#cbd5e1',
-                    }}
-                  >
-                    <label>
-                      Target / Proposed Store
-                      <select
-                        value={impactTargetStore}
-                        onChange={(e) => {
-                          setImpactTargetStore(e.target.value);
-                          if (e.target.value !== 'ALL') setNewStoreImpactMode(true);
-                        }}
-                        style={{
-                          width: '100%',
-                          marginTop: '3px',
-                          padding: '3px 6px',
-                          borderRadius: '4px',
-                          background: '#1e293b',
-                          color: '#f8fafc',
-                          border: '1px solid #334155',
-                          fontSize: '11px',
-                        }}
-                      >
-                        <option value="ALL">
-                          {newStoreImpactMode
-                            ? `Proposed Stores (${Array.from(proposedStoreNames).join(', ') || 'Auto'})`
-                            : 'All Target Stores'}
-                        </option>
-                        {targetStoreOptions.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Scenario Shift Multiplier: <strong>{trafficShiftMultiplier.toFixed(2)}x</strong>
-                      <input
-                        type="range"
-                        min="0.5"
-                        max="1.8"
-                        step="0.05"
-                        value={trafficShiftMultiplier}
-                        onChange={(e) => setTrafficShiftMultiplier(Number(e.target.value))}
-                        style={{ width: '100%' }}
-                      />
-                    </label>
-                    <label>
-                      3D Arc Altitude: <strong>{arcHeightScale.toFixed(1)}x</strong>
-                      <input
-                        type="range"
-                        min="0.5"
-                        max="2.2"
-                        step="0.1"
-                        value={arcHeightScale}
-                        onChange={(e) => setArcHeightScale(Number(e.target.value))}
-                        style={{ width: '100%' }}
-                      />
-                    </label>
-                    <label>
-                      3D Pitch / Bearing:{' '}
-                      <strong>
-                        {pitchAngle}° / {yawAngle}°
-                      </strong>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <input
-                          type="range"
-                          min="15"
-                          max="68"
-                          step="1"
-                          value={pitchAngle}
-                          onChange={(e) => setPitchAngle(Number(e.target.value))}
-                          style={{ width: '50%' }}
-                        />
-                        <input
-                          type="range"
-                          min="-90"
-                          max="90"
-                          step="2"
-                          value={yawAngle}
-                          onChange={(e) => setYawAngle(Number(e.target.value))}
-                          style={{ width: '50%' }}
-                        />
-                      </div>
-                    </label>
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    {projectedArcData.arcs.length > 0 ? (
-                      <svg
-                        viewBox="0 0 680 430"
-                        style={{
-                          width: '100%',
-                          height: '380px',
-                          background: 'radial-gradient(circle at 50% 48%, #161632 0%, #070b16 100%)',
-                          borderRadius: '8px',
-                          border: '1px solid #334155',
-                        }}
-                      >
-                        <g stroke="#1e293b" strokeWidth="1" opacity="0.65">
-                          <line x1="70" y1="255" x2="610" y2="255" />
-                          <line x1="340" y1="70" x2="340" y2="405" />
-                          <ellipse cx="340" cy="255" rx="245" ry="130" fill="none" />
-                          <ellipse cx="340" cy="255" rx="150" ry="78" fill="none" />
-                        </g>
-                        {projectedArcData.arcs.map((arc) => {
-                          const isHovered = hoveredArc?.pairId === arc.pairId;
-                          const strokeColor = !arc.isActive
-                            ? '#334155'
-                            : arc.isHighOverlap
-                            ? '#ef4444'
-                            : '#38bdf8';
-                          const strokeWidth = isHovered
-                            ? 4.5
-                            : arc.isHighOverlap
-                            ? Math.max(2.6, Math.min(5, arc.rate / 10))
-                            : 1.6;
-                          const opacity = !arc.isActive ? 0.16 : isHovered ? 1 : 0.85;
-                          return (
-                            <g
-                              key={arc.pairId}
-                              style={{ cursor: 'pointer' }}
-                              onMouseEnter={() => setHoveredArc(arc)}
-                              onMouseLeave={() => setHoveredArc(null)}
-                            >
-                              {arc.isActive && (
-                                <line
-                                  x1={arc.p1.sx}
-                                  y1={arc.p1.sy}
-                                  x2={arc.p2.sx}
-                                  y2={arc.p2.sy}
-                                  stroke={strokeColor}
-                                  strokeWidth="1"
-                                  strokeDasharray="3 3"
-                                  opacity="0.25"
-                                />
-                              )}
-                              <path
-                                d={`M ${arc.p1.sx} ${arc.p1.sy} Q ${arc.ctrlX} ${arc.ctrlY} ${arc.p2.sx} ${arc.p2.sy}`}
-                                fill="none"
-                                stroke={isHovered ? '#fbbf24' : strokeColor}
-                                strokeWidth={strokeWidth}
-                                strokeLinecap="round"
-                                opacity={opacity}
-                              />
-                              {arc.isActive && (
-                                <polygon
-                                  points="-5,-3.5 5,0 -5,3.5"
-                                  fill={isHovered ? '#fbbf24' : arc.isHighOverlap ? '#fca5a5' : '#7dd3fc'}
-                                  transform={`translate(${arc.arrowX}, ${arc.arrowY}) rotate(${arc.angleDeg})`}
-                                />
-                              )}
-                            </g>
-                          );
-                        })}
-                        {projectedArcData.nodes.map((node) => (
-                          <g key={node.name}>
-                            {node.isProposed && (
-                              <circle
-                                cx={node.sx}
-                                cy={node.sy}
-                                r="14"
-                                fill="none"
-                                stroke="#f43f5e"
-                                strokeWidth="1.5"
-                                strokeDasharray="3 2"
-                              />
-                            )}
-                            <circle
-                              cx={node.sx}
-                              cy={node.sy}
-                              r={node.isProposed ? 7 : 5.5}
-                              fill={node.isProposed ? '#ef4444' : '#38bdf8'}
-                              stroke="#0f172a"
-                              strokeWidth="1.5"
-                            />
-                            <text
-                              x={node.sx}
-                              y={node.sy + 15}
-                              textAnchor="middle"
-                              fill={node.isProposed ? '#fca5a5' : '#e2e8f0'}
-                              fontSize="10"
-                              fontWeight={node.isProposed ? '700' : '600'}
-                            >
-                              {node.name}
-                            </text>
-                          </g>
-                        ))}
-                      </svg>
-                    ) : (
-                      <div
-                        style={{
-                          height: '380px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: '#0b1120',
-                          borderRadius: '8px',
-                          color: '#94a3b8',
-                          fontSize: '13px',
-                        }}
-                      >
-                        Load <code>fct_store_cannibalization.csv</code> to render 3D arcs.
-                      </div>
-                    )}
-                    {hoveredArc && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '12px',
-                          left: '12px',
-                          background: 'rgba(15, 23, 42, 0.95)',
-                          border: `1px solid ${hoveredArc.isHighOverlap ? '#ef4444' : '#38bdf8'}`,
-                          borderRadius: '8px',
-                          padding: '10px 12px',
-                          fontSize: '12px',
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontWeight: 700,
-                            color: hoveredArc.isHighOverlap ? '#f87171' : '#38bdf8',
-                            marginBottom: '4px',
-                          }}
-                        >
-                          {hoveredArc.srcName} -&gt; {hoveredArc.tgtName}
-                        </div>
-                        <div>
-                          Cannibalization Overlap:{' '}
-                          <strong style={{ color: hoveredArc.isHighOverlap ? '#ef4444' : '#34d399' }}>
-                            {hoveredArc.rate}% {hoveredArc.isHighOverlap ? '(HIGH >25%)' : ''}
-                          </strong>
-                        </div>
-                        <div>
-                          Directional Visitor Shift: <strong>{hoveredArc.shiftPct}%</strong> (
-                          {hoveredArc.shiftDevices} devices)
-                        </div>
-                        <div>
-                          Shared Devices: <strong>{hoveredArc.sharedDevices}</strong> • Distance:{' '}
-                          <strong>{Math.round(hoveredArc.distMeters)}m</strong>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '8px',
-                      marginBottom: '10px',
-                    }}
-                  >
-                    <div>
-                      <span style={{ fontWeight: 700, fontSize: '14px' }}>
-                        3D H3 Hexagon Grid Layer ({activeWindowLabel})
-                      </span>
-                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                        Elevation = <code>unique_visitors</code> • Color Scale ={' '}
-                        <code>{colorMetric}</code>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                      <button
-                        onClick={() => setEnable3d((v) => !v)}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid #10b981',
-                          background: enable3d ? '#059669' : '#0f172a',
-                          color: '#fff',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        enable3d: {enable3d ? 'true' : 'false'}
-                      </button>
-                      <button
-                        onClick={handleExportKeplerConfig}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid #475569',
-                          background: '#0f172a',
-                          color: '#38bdf8',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Export Kepler 3D JSON
-                      </button>
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                      gap: '10px',
-                      background: '#0f172a',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      marginBottom: '10px',
-                      fontSize: '11px',
-                      color: '#cbd5e1',
-                    }}
-                  >
-                    <label>
-                      Elevation Scale: <strong>{elevationScale.toFixed(1)}x</strong>
-                      <input
-                        type="range"
-                        min="0.3"
-                        max="2.5"
-                        step="0.1"
-                        value={elevationScale}
-                        onChange={(e) => setElevationScale(Number(e.target.value))}
-                        style={{ width: '100%' }}
-                      />
-                    </label>
-                    <label>
-                      3D Map Pitch: <strong>{pitchAngle}°</strong>
-                      <input
-                        type="range"
-                        min="15"
-                        max="68"
-                        step="1"
-                        value={pitchAngle}
-                        onChange={(e) => setPitchAngle(Number(e.target.value))}
-                        style={{ width: '100%' }}
-                      />
-                    </label>
-                    <label>
-                      Bearing / Rotate: <strong>{yawAngle}°</strong>
-                      <input
-                        type="range"
-                        min="-90"
-                        max="90"
-                        step="2"
-                        value={yawAngle}
-                        onChange={(e) => setYawAngle(Number(e.target.value))}
-                        style={{ width: '100%' }}
-                      />
-                    </label>
-                    <label>
-                      Color Density Field
-                      <select
-                        value={colorMetric}
-                        onChange={(e) => setColorMetric(e.target.value)}
-                        style={{
-                          width: '100%',
-                          marginTop: '3px',
-                          padding: '3px 6px',
-                          borderRadius: '4px',
-                          background: '#1e293b',
-                          color: '#f8fafc',
-                          border: '1px solid #334155',
-                          fontSize: '11px',
-                        }}
-                      >
-                        <option value="total_pings">total_pings (Density)</option>
-                        <option value="unique_visitors">unique_visitors</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    <svg
-                      viewBox="0 0 680 430"
-                      style={{
-                        width: '100%',
-                        height: '380px',
-                        background: 'radial-gradient(circle at 50% 45%, #111c33 0%, #070d19 100%)',
-                        borderRadius: '8px',
-                        border: '1px solid #334155',
-                      }}
+              Upload a CSV file using the buttons in the top header to render the spatial view.
+            </div>
+          ) : activeTab === 'footfall' ? (
+            <div style={{ position: 'relative' }}>
+              <svg
+                viewBox="0 0 680 420"
+                style={{
+                  width: '100%',
+                  height: '350px',
+                  background: '#f8fafc',
+                  borderRadius: '10px',
+                  border: '1px solid #e2e8f0',
+                  display: 'block',
+                }}
+              >
+                {storeFootfallBubbles.map((st) => {
+                  const isHovered = hoveredStoreNode?.name === st.name;
+                  return (
+                    <g
+                      key={st.name}
+                      onMouseEnter={() => setHoveredStoreNode(st)}
+                      onMouseLeave={() => setHoveredStoreNode(null)}
+                      style={{ cursor: 'pointer' }}
                     >
-                      <g stroke="#1e293b" strokeWidth="1" opacity="0.6">
-                        <line x1="80" y1="240" x2="600" y2="240" />
-                        <line x1="340" y1="60" x2="340" y2="395" />
-                        <ellipse cx="340" cy="240" rx="235" ry="135" fill="none" />
-                        <ellipse cx="340" cy="240" rx="145" ry="82" fill="none" />
-                      </g>
-                      {projectedHexTowers.map((t) => {
-                        const basePts = hexPoints(t.sx, t.sy, t.hexRx, t.hexRy);
-                        const topPts = hexPoints(
-                          t.sx,
-                          t.sy - t.towerHeight,
-                          t.hexRx,
-                          t.hexRy
-                        );
-                        const isHovered = hoveredCell?.h3_index === t.h3_index;
-                        const sideQuads = [
-                          [basePts[0], basePts[1], topPts[1], topPts[0], t.colors.right],
-                          [basePts[1], basePts[2], topPts[2], topPts[1], t.colors.left],
-                          [basePts[2], basePts[3], topPts[3], topPts[2], t.colors.right],
-                        ];
-                        return (
-                          <g
-                            key={t.h3_index}
-                            style={{ cursor: 'pointer' }}
-                            onMouseEnter={() => setHoveredCell(t)}
-                            onMouseLeave={() => setHoveredCell(null)}
-                          >
-                            {enable3d &&
-                              t.towerHeight > 1 &&
-                              sideQuads.map(([b1, b2, t2, t1, fill], idx) => (
-                                <polygon
-                                  key={idx}
-                                  points={`${b1[0]},${b1[1]} ${b2[0]},${b2[1]} ${t2[0]},${t2[1]} ${t1[0]},${t1[1]}`}
-                                  fill={fill}
-                                  fillOpacity={isHovered ? 1 : 0.88}
-                                  stroke="#0f172a"
-                                  strokeWidth="0.4"
-                                />
-                              ))}
-                            <polygon
-                              points={topPts.map((p) => `${p[0]},${p[1]}`).join(' ')}
-                              fill={isHovered ? '#ffffff' : t.colors.top}
-                              fillOpacity={isHovered ? 0.95 : 0.9}
-                              stroke={isHovered ? '#38bdf8' : '#0f172a'}
-                              strokeWidth={isHovered ? '1.4' : '0.6'}
-                            />
-                          </g>
-                        );
-                      })}
-                    </svg>
-                    {hoveredCell && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '12px',
-                          left: '12px',
-                          background: 'rgba(15, 23, 42, 0.94)',
-                          border: '1px solid #38bdf8',
-                          borderRadius: '8px',
-                          padding: '10px 12px',
-                          fontSize: '12px',
-                          pointerEvents: 'none',
-                        }}
+                      <circle
+                        cx={st.sx}
+                        cy={st.sy}
+                        r={st.radius}
+                        fill="rgba(37, 99, 235, 0.16)"
+                        stroke={isHovered ? '#0f172a' : '#2563eb'}
+                        strokeWidth={isHovered ? 2.5 : 1.5}
+                      />
+                      <circle cx={st.sx} cy={st.sy} r={5} fill="#2563eb" />
+                      <text
+                        x={st.sx}
+                        y={st.sy - st.radius - 6}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontWeight="600"
+                        fill="#1e293b"
                       >
-                        <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '4px' }}>
-                          H3 Cell: {hoveredCell.h3_index}
-                        </div>
-                        <div>
-                          Store: <strong>{hoveredCell.store_name}</strong> ({hoveredCell.area})
-                        </div>
-                        <div>
-                          Unique Visitors (Height):{' '}
-                          <strong style={{ color: '#34d399' }}>
-                            {hoveredCell.unique_visitors}
-                          </strong>
-                        </div>
-                        <div>
-                          Total Pings (Density):{' '}
-                          <strong style={{ color: '#fbbf24' }}>{hoveredCell.total_pings}</strong>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </section>
-            <section
-              style={{
-                background: '#1e293b',
-                border: '1px solid #334155',
-                borderRadius: '10px',
-                padding: '16px',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <div style={{ fontWeight: 600, marginBottom: '10px' }}>
-                Data Preview (showing up to 50 of {filteredRows.length} rows)
-              </div>
-              <div style={{ overflow: 'auto', maxHeight: '460px' }}>
-                <table
+                        {st.name.replace(/^GeoPulse Coffee - /i, '')}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+              {hoveredStoreNode && (
+                <div
                   style={{
-                    width: '100%',
-                    borderCollapse: 'collapse',
+                    marginTop: '8px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
                     fontSize: '12px',
+                    color: '#0f172a',
                   }}
                 >
-                  <thead>
-                    <tr>
-                      {currentData.fields.map((col) => (
-                        <th
-                          key={col}
+                  <strong>{hoveredStoreNode.name}</strong> — Visitors:{' '}
+                  <strong>{hoveredStoreNode.visitors.toLocaleString()}</strong> | Pings:{' '}
+                  <strong>{hoveredStoreNode.pings.toLocaleString()}</strong> | Avg Dist:{' '}
+                  <strong>{hoveredStoreNode.avgDist.toFixed(1)}m</strong>
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'h3' ? (
+            <div style={{ position: 'relative' }}>
+              <svg
+                viewBox="0 0 680 420"
+                style={{
+                  width: '100%',
+                  height: '350px',
+                  background: '#f8fafc',
+                  borderRadius: '10px',
+                  border: '1px solid #e2e8f0',
+                  display: 'block',
+                }}
+              >
+                {projectedHexTowers.map((t) => {
+                  const basePts = hexPoints(t.sx, t.sy, t.hexRx, t.hexRy);
+                  const topPts = hexPoints(t.sx, t.sy - t.towerHeight, t.hexRx, t.hexRy);
+                  const toStr = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+                  const isHovered = hoveredCell?.h3_index === t.h3_index;
+                  return (
+                    <g
+                      key={t.h3_index}
+                      onMouseEnter={() => setHoveredCell(t)}
+                      onMouseLeave={() => setHoveredCell(null)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <polygon
+                        points={toStr(basePts)}
+                        fill={t.colors.left}
+                        opacity={0.75}
+                        stroke={isHovered ? '#0f172a' : 'rgba(15,23,42,0.2)'}
+                        strokeWidth={isHovered ? 1.5 : 0.6}
+                      />
+                      {t.towerHeight > 0 && (
+                        <>
+                          <polygon
+                            points={`${basePts[0][0]},${basePts[0][1]} ${basePts[1][0]},${basePts[1][1]} ${topPts[1][0]},${topPts[1][1]} ${topPts[0][0]},${topPts[0][1]}`}
+                            fill={t.colors.right}
+                            opacity={0.9}
+                          />
+                          <polygon
+                            points={`${basePts[1][0]},${basePts[1][1]} ${basePts[2][0]},${basePts[2][1]} ${topPts[2][0]},${topPts[2][1]} ${topPts[1][0]},${topPts[1][1]}`}
+                            fill={t.colors.left}
+                            opacity={0.92}
+                          />
+                          <polygon
+                            points={toStr(topPts)}
+                            fill={t.colors.top}
+                            stroke={isHovered ? '#0f172a' : 'rgba(255,255,255,0.6)'}
+                            strokeWidth={isHovered ? 1.5 : 0.7}
+                          />
+                        </>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+              {hoveredCell && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '12px',
+                    color: '#0f172a',
+                  }}
+                >
+                  H3: <code>{hoveredCell.h3_index}</code> — Visitors:{' '}
+                  <strong>{hoveredCell.unique_visitors.toLocaleString()}</strong> | Pings:{' '}
+                  <strong>{hoveredCell.total_pings.toLocaleString()}</strong>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ position: 'relative' }}>
+              <svg
+                viewBox="0 0 680 420"
+                style={{
+                  width: '100%',
+                  height: '350px',
+                  background: '#f8fafc',
+                  borderRadius: '10px',
+                  border: '1px solid #e2e8f0',
+                  display: 'block',
+                }}
+              >
+                {projectedArcData.arcs.map((arc) => {
+                  const strokeColor = arc.isHighOverlap ? '#e11d48' : '#2563eb';
+                  const width = Math.max(1.5, Math.min(6, 1.5 + arc.rate / 12));
+                  const isHovered = hoveredArc?.pairId === arc.pairId;
+                  return (
+                    <g
+                      key={arc.pairId}
+                      opacity={arc.isActive ? 0.95 : 0.15}
+                      onMouseEnter={() => setHoveredArc(arc)}
+                      onMouseLeave={() => setHoveredArc(null)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <path
+                        d={`M ${arc.p1.sx} ${arc.p1.sy} Q ${arc.ctrlX} ${arc.ctrlY} ${arc.p2.sx} ${arc.p2.sy}`}
+                        fill="none"
+                        stroke={isHovered ? '#0f172a' : strokeColor}
+                        strokeWidth={isHovered ? width + 1.5 : width}
+                      />
+                      <polygon
+                        points="-4,-3 5,0 -4,3"
+                        fill={strokeColor}
+                        transform={`translate(${arc.arrowX}, ${arc.arrowY}) rotate(${arc.angleDeg})`}
+                      />
+                    </g>
+                  );
+                })}
+                {projectedArcData.nodes.map((n) => (
+                  <g key={n.name}>
+                    <circle
+                      cx={n.sx}
+                      cy={n.sy}
+                      r={n.isProposed ? 8 : 6}
+                      fill={n.isProposed ? '#7c3aed' : '#0f172a'}
+                      stroke="#ffffff"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={n.sx}
+                      y={n.sy + 17}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="600"
+                      fill="#1e293b"
+                    >
+                      {n.name.replace(/^GeoPulse Coffee - /i, '')}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+              {hoveredArc && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '12px',
+                    color: '#0f172a',
+                  }}
+                >
+                  <strong>{hoveredArc.srcName}</strong> → <strong>{hoveredArc.tgtName}</strong> | Overlap:{' '}
+                  <strong style={{ color: '#e11d48' }}>{hoveredArc.rate}%</strong> | Shared Devices:{' '}
+                  <strong>{hoveredArc.sharedDevices.toLocaleString()}</strong> | Dist:{' '}
+                  <strong>{Math.round(hoveredArc.distMeters)}m</strong>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Data Preview Table */}
+        <div style={{ ...cardStyle, padding: '16px' }}>
+          <h2 style={{ margin: '0 0 10px', fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+            Data Preview (showing up to 50 of {filteredRows.length.toLocaleString()} rows)
+          </h2>
+
+          {!hasData ? (
+            <div style={{ fontSize: '13px', color: '#64748b', padding: '24px 0' }}>
+              No rows loaded yet.
+            </div>
+          ) : (
+            <div
+              style={{
+                maxHeight: '350px',
+                overflow: 'auto',
+                borderRadius: '8px',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+                <thead style={{ position: 'sticky', top: 0, background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                  <tr>
+                    {currentData.fields.slice(0, 6).map((f) => (
+                      <th key={f} style={{ padding: '8px 10px', color: '#334155', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        {f}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRows.slice(0, 50).map((row, idx) => (
+                    <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9', background: '#ffffff' }}>
+                      {currentData.fields.slice(0, 6).map((f) => (
+                        <td
+                          key={f}
                           style={{
-                            textAlign: 'left',
-                            padding: '8px 10px',
-                            borderBottom: '1px solid #475569',
-                            background: '#0f172a',
-                            position: 'sticky',
-                            top: 0,
+                            padding: '7px 10px',
+                            color: '#1e293b',
+                            maxWidth: '170px',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {col}
-                        </th>
+                          {String(row[f] ?? '')}
+                        </td>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRows.slice(0, 50).map((row, rIdx) => (
-                      <tr key={rIdx}>
-                        {currentData.fields.map((col) => (
-                          <td
-                            key={col}
-                            style={{
-                              padding: '7px 10px',
-                              borderBottom: '1px solid #334155',
-                              color: '#e2e8f0',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {row[col] === null || row[col] === undefined
-                              ? '—'
-                              : String(row[col])}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </main>
-        </>
-      )}
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
