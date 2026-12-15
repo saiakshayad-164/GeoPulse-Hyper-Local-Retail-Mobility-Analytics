@@ -93,6 +93,30 @@ class TestGeospatialPipeline(unittest.TestCase):
         )
         self.assertEqual(saved_summary, summary)
 
+    def test_failed_rerun_removes_stale_outputs_from_previous_success(self):
+        run_pipeline(
+            self.gps_path,
+            self.stores_path,
+            self.output_dir,
+            radius_m=500,
+            chunk_size=1,
+        )
+        self.assertTrue((self.output_dir / "spatial_join_output.csv").is_file())
+        self.assertTrue((self.output_dir / "run_summary.json").is_file())
+
+        gps = pd.read_csv(self.gps_path)
+        gps.loc[0, "Latitude"] = 120
+        gps.to_csv(self.gps_path, index=False)
+
+        with self.assertRaisesRegex(ValueError, "Input validation failed"):
+            run_pipeline(self.gps_path, self.stores_path, self.output_dir)
+
+        self.assertTrue((self.output_dir / "gps_validation_report.csv").is_file())
+        self.assertTrue((self.output_dir / "store_validation_report.csv").is_file())
+        self.assertFalse((self.output_dir / "store_catchments.csv").exists())
+        self.assertFalse((self.output_dir / "spatial_join_output.csv").exists())
+        self.assertFalse((self.output_dir / "run_summary.json").exists())
+
     def test_invalid_gps_stops_processing_but_keeps_validation_reports(self):
         gps = pd.read_csv(self.gps_path)
         gps.loc[0, "Latitude"] = 120
