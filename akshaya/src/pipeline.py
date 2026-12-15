@@ -19,6 +19,15 @@ from akshaya.src.spatial_processing import (
 )
 
 
+PIPELINE_OUTPUT_FILES = (
+    "gps_validation_report.csv",
+    "store_validation_report.csv",
+    "store_catchments.csv",
+    "spatial_join_output.csv",
+    "run_summary.json",
+)
+
+
 def run_pipeline(gps_path, stores_path, output_dir, radius_m=500, chunk_size=1000):
     """Validate inputs, build catchments, export matches and write a run summary.
 
@@ -35,6 +44,13 @@ def run_pipeline(gps_path, stores_path, output_dir, radius_m=500, chunk_size=100
         raise FileNotFoundError(f"Store input file not found: {stores_path}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    # Remove artifacts from an earlier run so a failed validation cannot leave
+    # stale spatial results or a misleading "completed" summary for this run.
+    for filename in PIPELINE_OUTPUT_FILES:
+        stale_output = output_dir / filename
+        if stale_output.is_file():
+            stale_output.unlink()
+
     gps = pd.read_csv(gps_path)
     stores = pd.read_csv(stores_path)
 
