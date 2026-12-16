@@ -1,4 +1,7 @@
 """Build metric store catchment polygons for GeoPulse."""
+import math
+import numbers
+
 import pandas as pd
 from pyproj import CRS, Transformer
 from shapely.geometry import Point
@@ -15,10 +18,20 @@ def build_store_catchments(stores, radius_m=500, resolution=32):
     missing = sorted(required - set(stores.columns))
     if missing:
         raise ValueError(f"Store input missing required columns: {missing}")
-    if radius_m <= 0:
-        raise ValueError("radius_m must be positive")
-    if resolution < 1:
-        raise ValueError("resolution must be at least 1")
+    if (
+        isinstance(radius_m, bool)
+        or not isinstance(radius_m, numbers.Real)
+        or not math.isfinite(float(radius_m))
+        or radius_m <= 0
+    ):
+        raise ValueError("radius_m must be a finite positive number")
+    if (
+        isinstance(resolution, bool)
+        or not isinstance(resolution, numbers.Integral)
+        or resolution < 1
+    ):
+        raise ValueError("resolution must be a positive integer")
+    radius_m = float(radius_m)
 
     records = []
     for _, row in stores.iterrows():
