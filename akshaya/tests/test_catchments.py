@@ -36,6 +36,18 @@ class TestCatchments(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive"):
             build_store_catchments(self.stores, radius_m=0)
 
+    def test_rejects_non_finite_or_non_numeric_radius(self):
+        for radius in (float("nan"), float("inf"), -float("inf"), "500", True):
+            with self.subTest(radius=radius):
+                with self.assertRaisesRegex(ValueError, "finite positive number"):
+                    build_store_catchments(self.stores, radius_m=radius)
+
+    def test_rejects_non_integer_or_boolean_resolution(self):
+        for resolution in (0, -1, 1.5, True):
+            with self.subTest(resolution=resolution):
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    build_store_catchments(self.stores, resolution=resolution)
+
     def test_missing_columns_raise_error(self):
         with self.assertRaisesRegex(ValueError, "missing required"):
             build_store_catchments(pd.DataFrame({"Store_ID": ["S001"]}))
