@@ -6,6 +6,8 @@ Run from the repository root:
 """
 import argparse
 import json
+import math
+import numbers
 from pathlib import Path
 
 import pandas as pd
@@ -35,6 +37,23 @@ def run_pipeline(gps_path, stores_path, output_dir, radius_m=500, chunk_size=100
     stops before catchment generation or matching if either input has invalid
     rows, preventing silently incomplete downstream output.
     """
+    # Validate configuration before removing artifacts from an earlier run.
+    # A bad option must never destroy previously generated handoff files.
+    if isinstance(radius_m, bool):
+        raise ValueError("radius_m must be a finite positive number")
+    try:
+        radius_m = float(radius_m)
+    except (TypeError, ValueError):
+        raise ValueError("radius_m must be a finite positive number") from None
+    if not math.isfinite(radius_m) or radius_m <= 0:
+        raise ValueError("radius_m must be a finite positive number")
+    if (
+        isinstance(chunk_size, bool)
+        or not isinstance(chunk_size, numbers.Integral)
+        or chunk_size < 1
+    ):
+        raise ValueError("chunk_size must be a positive integer")
+
     gps_path = Path(gps_path)
     stores_path = Path(stores_path)
     output_dir = Path(output_dir)
